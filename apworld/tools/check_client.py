@@ -27,9 +27,21 @@ class StubContext:
         self.tags = set()
         self.sent = []
         self.item_names = types.SimpleNamespace(lookup_in_slot=lambda item_id: items.ITEM_OF_ID[item_id].name)
+        self.location_names = types.SimpleNamespace(lookup_in_slot=lambda location_id: str(location_id))
+        # As in CommonContext: the locations the room still misses, and the checks and goal it sends again on each Connected.
+        self.missing_locations = set()
+        self.locations_checked = set()
+        self.finished_game = False
 
     def on_package(self, cmd, args) -> None:
         pass
+
+    # As in CommonContext 0.6.7: sends only the locations the room still misses, and returns them.
+    async def check_locations(self, locations) -> set:
+        locations = set(locations) & self.missing_locations
+        if locations:
+            await self.send_msgs([{"cmd": "LocationChecks", "locations": tuple(locations)}])
+        return locations
 
     async def connection_closed(self) -> None:
         pass
@@ -71,6 +83,7 @@ def session(seed: str = "1234", slot: int = 1, received: list[int] = ()) -> tupl
     context.mod.send = lines.append
     context.on_package("RoomInfo", {"seed_name": seed})
     context.team, context.slot = 0, slot
+    context.missing_locations = set(client.LOCATION_OF_KEY.values())
     context.on_package("Connected", {"slot_data": {"need_money": False, "weapon_items": [3, 4], "death_link": False}})
     context.items_received = [types.SimpleNamespace(item=item_id) for item_id in received]
     context.on_package("ReceivedItems", {"index": 0})
@@ -127,6 +140,24 @@ async def main() -> None:
         before = save.read_text(encoding="utf-8")
         await context.mod.handle_line(bad)
         check(f"a bad line is ignored: {bad!r}", save.read_text(encoding="utf-8") == before)
+
+    # --- Checks: kept while the room is away, so CommonContext sends them again on Connected.
+    location = client.LOCATION_OF_KEY
+    context, lines = session()
+    context.sent.clear()
+    await context.mod.handle_line("check LM2")
+    check("with the room, a check is sent and kept", context.sent == [{"cmd": "LocationChecks", "locations": (location["LM2"],)}] and context.locations_checked == {location["LM2"]},
+          (context.sent, context.locations_checked))
+    await context.connection_closed()
+    context.sent.clear()
+    await context.mod.handle_line("check LM3")
+    check("without the room, a check is kept and nothing is sent", context.locations_checked == {location["LM2"], location["LM3"]} and not context.sent,
+          (context.sent, context.locations_checked))
+    await context.mod.handle_line("check FM4")
+    lost = set(client.LOST_WITH_KEY["FM4"])
+    check("without the room, a closer's check keeps the missions it closes too", {location["FM4"]} | lost <= context.locations_checked, len(context.locations_checked))
+    await context.mod.handle_line("check CAT2")
+    check("without the room, the goal mission's check keeps the win", context.finished_game and location["CAT2"] in context.locations_checked)
 
 
 asyncio.run(main())

@@ -47,14 +47,20 @@ class GTA3Context(CommonContext):
         # Whether being busted sends a death to the DeathLink players, as the slot data says.
         self.arrest_is_death = True
 
-    # Called by ModLink for each "check <key>" line: sends the location of that mission to the room, which ignores ids it already has; a closer's also sends the missions it loses, the goal mission's also wins.
+    # Called by ModLink for each "check <key>" line: the mission's location, and those a closer loses, are kept for the room, which gets them now or when it connects us again; the goal mission's also wins.
     async def on_mod_check(self, key: str) -> None:
         location_id = LOCATION_OF_KEY.get(key)
         if location_id is None:
             logger.info(f"Mission {key} passed, it is not a location")
             return
+        # CommonContext sends every location of locations_checked again each time the room connects us, so a check made while the room is away is not lost.
+        self.locations_checked.add(location_id)
+        self.locations_checked.update(LOST_WITH_KEY.get(key, ()))
+        if key == GOAL_KEY:
+            # Once finished_game is set, CommonContext also tells the room again that we won, each time it connects us.
+            self.finished_game = True
         if not self.mod.room_connected:
-            logger.info(f"Check {key} not sent: not connected to the room")
+            logger.info(f"Check {key} kept: sent when the room connects again")
             return
         if not await self.check_locations([location_id]):
             logger.info(f"Check {key} not sent: already checked or unknown location")

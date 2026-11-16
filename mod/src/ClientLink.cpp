@@ -4,10 +4,12 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 #include "plugin.h"
+#include "CMenuManager.h"
 #include "ClientLink.h"
 #include "Log.h"
 
@@ -25,6 +27,8 @@ namespace {
     std::vector<std::string> g_lines;
     // The modules' handlers of the client's commands, by command; registered from DllMain before the game runs, then only read on the game thread.
     std::map<std::string, std::function<void(const std::string&)>> g_handlers;
+    // The commands whose lines also reach their handler at the main menu, before any game is loaded; the others wait for a game.
+    std::set<std::string> g_beforeGame;
 
     // Records the room state, and logs it only when it changes.
     void SetConnected(bool connected) {
@@ -100,6 +104,31 @@ namespace {
             SetConnected(false);
         }
     }
+
+    // Hands each line received since the last call to the handler of its first word, on the game thread; before any game is loaded, only the lines of the
+    // beforeGame commands go, and the others wait in their order for the game's first frame.
+    void Dispatch(bool gameLoaded) {
+        std::vector<std::string> lines;
+        {
+            const std::lock_guard<std::mutex> lock(g_linesMutex);
+            lines = std::exchange(g_lines, {});
+        }
+        std::vector<std::string> waiting;
+        for (const std::string& line : lines) {
+            const std::string command = line.substr(0, line.find(' '));
+            if (!gameLoaded && !g_beforeGame.count(command)) {
+                waiting.push_back(line);
+                continue;
+            }
+            const auto handler = g_handlers.find(command);
+            if (handler != g_handlers.end()) handler->second(line);
+            else Log::Write("Unknown message from the client: " + line);
+        }
+        if (waiting.empty()) return;
+        // Back in front of the lines received meanwhile, so the waiting ones keep their order.
+        const std::lock_guard<std::mutex> lock(g_linesMutex);
+        g_lines.insert(g_lines.begin(), waiting.begin(), waiting.end());
+    }
 }
 
 void ClientLink::Start() {
@@ -117,22 +146,16 @@ bool ClientLink::Send(const std::string& message) {
     return send(sock, line.data(), static_cast<int>(line.size()), 0) == static_cast<int>(line.size());
 }
 
-void ClientLink::On(const std::string& command, std::function<void(const std::string& line)> handler) {
+void ClientLink::On(const std::string& command, std::function<void(const std::string& line)> handler, bool beforeGame) {
     g_handlers[command] = std::move(handler);
+    if (beforeGame) g_beforeGame.insert(command);
 }
 
 void ClientLink::Install() {
-    // Once per frame on the game thread: each line received since the last frame goes to the handler of its first word.
-    plugin::Events::gameProcessEvent += [] {
-        std::vector<std::string> lines;
-        {
-            const std::lock_guard<std::mutex> lock(g_linesMutex);
-            lines = std::exchange(g_lines, {});
-        }
-        for (const std::string& line : lines) {
-            const auto handler = g_handlers.find(line.substr(0, line.find(' ')));
-            if (handler != g_handlers.end()) handler->second(line);
-            else Log::Write("Unknown message from the client: " + line);
-        }
+    // Once per frame of the game, on the game thread: every line received; the game's frame does not run at the main menu.
+    plugin::Events::gameProcessEvent += [] { Dispatch(true); };
+    // Each frame of the main menu, before any game is loaded: the lines a module needs there, like the room's save folder.
+    plugin::Events::menuDrawingEvent += [] {
+        if (FrontEndMenuManager.m_bGameNotLoaded) Dispatch(false);
     };
 }

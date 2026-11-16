@@ -11,7 +11,8 @@ namespace ClientLink {
     // Sends one line to the client (see docs/protocol.md); false when the client is not running.
     bool Send(const std::string& message);
     // Hands every line from the client starting with this command ("item", "option", "kill") to this handler, on the game thread; call it from a module's Install.
-    void On(const std::string& command, std::function<void(const std::string& line)> handler);
-    // Hooks the game's frame, where the handlers run; call it once, from DllMain.
+    // Lines wait for a game to run, unless beforeGame is set: those also reach their handler at the main menu, before any game is loaded.
+    void On(const std::string& command, std::function<void(const std::string& line)> handler, bool beforeGame = false);
+    // Hooks the game's frame and the menu's, where the handlers run; call it once, from DllMain.
     void Install();
 }

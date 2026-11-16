@@ -31,6 +31,7 @@
 #include "../MainScript.h"
 #include "../Markers.h"
 #include "../Missions.h"
+#include "../Saves.h"
 #include "Actions.h"
 #include "Autopilot.h"
 #include "Recorder.h"
@@ -336,6 +337,13 @@ namespace {
     }
 
     bool StartNextMission() {
+        // A mission just passed waits for its save, which needs the player on foot between missions: out of the car, and the next mission after the save.
+        if (Saves::Pending()) {
+            g_lastChangeTime = g_lastProgressTime = CTimer::m_snTimeInMilliseconds;
+            if (!FindPlayerVehicle()) return false;
+            Actions::LeaveCarTo(Actions::PlayerPosition() + CVector(4.0f, 0.0f, 0.0f));
+            return true;
+        }
         bool waiting = false;
         for (const Sheets::Sheet* next : SheetsInOrder()) {
             const Sheets::Sheet& sheet = *next;
@@ -381,6 +389,8 @@ namespace {
         if (waiting) {
             if (!g_waitingSaid) Log::Write("Autopilot: nothing can be played yet, waiting for an unlock");
             g_waitingSaid = true;
+            // Waiting for another player of the room to send an unlock is no sign of being stuck, however long it takes: the stuck clocks wait too.
+            g_lastChangeTime = g_lastProgressTime = CTimer::m_snTimeInMilliseconds;
             return false;
         }
         if (!g_runEndSaid) {
@@ -477,6 +487,11 @@ namespace {
 
 void Autopilot::Update() {
     g_lastFrameTick = GetTickCount64();
+    // quit_after_saves: the save checks end each session once the room's save holds enough missions.
+    if (Settings::QuitAfterSaves() && Saves::SavedThisSession() >= Settings::QuitAfterSaves()) {
+        Log::Write("Autopilot: quitting the game after " + std::to_string(Saves::SavedThisSession()) + " saves (quit_after_saves)");
+        ExitProcess(0);
+    }
     Recorder::Update();
     const int now = CTimer::m_snTimeInMilliseconds;
     const std::string seen = WhatISee();
@@ -564,12 +579,21 @@ void Autopilot::UpdateMenu() {
         Log::Write("Autopilot: closed the pause menu to resume the run");
         return;
     }
-    // Once, on the main menu of a fresh start, with the room connected: the same function the Run Archipelago button calls.
-    if (g_paused || g_gameStarted || !ClientLink::IsConnected()) return;
+    // Once, on the main menu of a fresh start, with the room connected and its save looked for: what a click on the first button does, as Menu::Update set it.
+    if (g_paused || g_gameStarted || !ClientLink::IsConnected() || !Saves::Ready()) return;
     if (!FrontEndMenuManager.m_bGameNotLoaded || FrontEndMenuManager.m_nCurrentMenuPage != MENUPAGE_START_MENU) return;
-    g_gameStarted = true;
-    FrontEndMenuManager.DoSettingsBeforeStartingAGame();
-    Log::Write("Autopilot: started a new game from the main menu");
+    const CMenuScreen::CMenuEntry& button = aScreens[MENUPAGE_START_MENU].m_aEntries[0];
+    if (button.m_nAction == MENUACTION_CHECKSAVE) {
+        // Continue Archipelago: the Load Game page's action, its slot counted from 2, then the loading page, which loads it.
+        g_gameStarted = true;
+        FrontEndMenuManager.m_nCurrentSaveSlot = button.m_nSaveSlot - 2;
+        FrontEndMenuManager.m_nCurrentMenuPage = button.m_nTargetMenu;
+        Log::Write("Autopilot: clicked Continue Archipelago on the main menu");
+    } else if (button.m_nAction == MENUACTION_NEWGAME) {
+        g_gameStarted = true;
+        FrontEndMenuManager.DoSettingsBeforeStartingAGame();
+        Log::Write("Autopilot: clicked Run Archipelago on the main menu, a new game starts");
+    }
 }
 
 void Autopilot::TogglePause() {

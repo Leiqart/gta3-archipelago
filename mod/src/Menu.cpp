@@ -5,15 +5,23 @@
 #include "ClientLink.h"
 #include "Log.h"
 #include "Menu.h"
+#include "Saves.h"
 
 namespace {
     // Shape of CText::Get; the original stays callable through this pointer.
     using TextGet = const wchar_t*(__thiscall*)(void* self, const char* key);
     TextGet g_originalTextGet = nullptr;
 
-    // Runs instead of CText::Get: the Start Game button shows the connection state, every other text is unchanged.
+    // The Start Game button's text: no room, the room's save folder not known yet, the room without a save, the room with its save.
+    const wchar_t* ButtonText() {
+        if (!ClientLink::IsConnected()) return L"Not connected";
+        if (!Saves::Ready()) return L"Processing...";
+        return Saves::HasSave() ? L"Continue Archipelago" : L"Run Archipelago";
+    }
+
+    // Runs instead of CText::Get: the Start Game button shows where the run stands, every other text is unchanged.
     const wchar_t* __fastcall OurTextGet(void* self, void*, const char* key) {
-        if (key && std::strcmp(key, "FEN_STA") == 0) return ClientLink::IsConnected() ? L"Run Archipelago" : L"Not connected";
+        if (key && std::strcmp(key, "FEN_STA") == 0) return ButtonText();
         return g_originalTextGet(self, key);
     }
 
@@ -48,6 +56,14 @@ namespace {
         button.m_nTargetMenu = MENUPAGE_NEW_GAME_RELOAD;
     }
 
+    // Makes a button load the room's save, the game's first slot, as a row of the vanilla Load Game page does (MENUACTION_CHECKSAVE, the slot counted from 2),
+    // but straight to the loading page, without the "load this game?" question.
+    void LoadRoomSave(CMenuScreen::CMenuEntry& button) {
+        button.m_nAction = MENUACTION_CHECKSAVE;
+        button.m_nSaveSlot = 2;
+        button.m_nTargetMenu = MENUPAGE_LOADING_IN_PROGRESS;
+    }
+
     // plugin-sdk only knows aScreens in 1.0, so check both buttons before we ever write into the game's memory.
     bool StartButtonsFound() {
         return std::strcmp(MainMenuButton().m_EntryName, "FEN_STA") == 0 && std::strcmp(PauseMenuButton().m_EntryName, "FEN_STA") == 0;
@@ -71,8 +87,9 @@ bool Menu::Install() {
     return true;
 }
 
-// Connected: the button starts a new game, which plays the intro then Give Me Liberty. Not connected: a click does nothing.
+// Ready: the button loads the room's save when it has one, else starts a new game, which plays the intro then Give Me Liberty. Not connected or not ready: a click does nothing.
 void Menu::Update() {
-    if (ClientLink::IsConnected()) StartNewGame(MainMenuButton());
-    else OpenPage(MainMenuButton(), MENUPAGE_START_MENU);
+    if (!ClientLink::IsConnected() || !Saves::Ready()) OpenPage(MainMenuButton(), MENUPAGE_START_MENU);
+    else if (Saves::HasSave()) LoadRoomSave(MainMenuButton());
+    else StartNewGame(MainMenuButton());
 }

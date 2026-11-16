@@ -11,6 +11,7 @@
 #include "Markers.h"
 #include "Message.h"
 #include "Player.h"
+#include "Saves.h"
 #include "Shops.h"
 
 namespace {
@@ -59,6 +60,12 @@ namespace {
             return;
         }
         if (g_applied > 0) return;
+        // A game loaded from the room's save holds what its items gave up to the save, not what a later session gave: it counts from the save.
+        if (Saves::GameLoaded()) {
+            g_givenIndex = Saves::SavedGivenIndex();
+            Log::Write("Items: the room's save was made with " + std::to_string(g_givenIndex) + " items applied (the client's file says " + std::to_string(count) + "): the consumable ones after it are applied again");
+            return;
+        }
         g_givenIndex = count;
         Log::Write("Items: the save file says the earlier sessions applied " + std::to_string(count) + " items");
     }

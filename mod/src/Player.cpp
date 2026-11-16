@@ -20,6 +20,7 @@
 #include "Items.h"
 #include "Log.h"
 #include "Player.h"
+#include "Saves.h"
 
 using namespace plugin;
 
@@ -125,6 +126,12 @@ namespace {
     // Once at the start of each new game: applies the saved state (g_saved, set by both callers), before the game's items, which may add to it.
     // The money at once, as it needs no player; the rest as soon as the player exists. Called again until all is given, then does nothing until the next new game.
     void ApplyOnLoad() {
+        // A game loaded from the room's save has the money, health and weapons saved with it: the client's, from a later session, would add ammo on top.
+        if (Saves::GameLoaded()) {
+            if (!g_savedStateGiven) Log::Write("Player: the game is the room's save, it keeps the money, health and weapons saved with it");
+            g_savedMoneyGiven = g_savedStateGiven = true;
+            return;
+        }
         if (!g_savedMoneyGiven && g_saved->money) {
             // The counter on the screen runs towards the money a few dollars a frame: it starts at the amount too.
             Info().m_nMoney = Info().m_nDisplayMoney = *g_saved->money;

@@ -4,7 +4,7 @@
 
 An [Archipelago](https://archipelago.gg) multiworld integration for classic **Grand Theft Auto III**: passing missions sends checks, and the items you receive unlock the missions you can play.
 
-> **Alpha.** A run plays from the first mission to the goal, but a new session starts the story again: play a run in one session for now.
+> **Alpha.** A run plays from the first mission to the goal, over as many sessions as you like: the game saves itself after each mission, and Continue Archipelago picks the run up where it stopped.
 
 ## How it plays
 
@@ -14,7 +14,7 @@ An [Archipelago](https://archipelago.gg) multiworld integration for classic **Gr
   - a license for nine weapons (Uzi, shotgun, AK-47, M-16, sniper rifle, rocket launcher, flamethrower, Molotov cocktail, grenade): shops show the weapon out of stock until you receive it; the pistol and the body armour are sold as in the game;
   - $10000, the only extra item, which fills the rest of the pool.
 - **Excluded locations** (`exclude_locations`): each one takes the place of a license, from the grenade's back, and gets a $10000; that weapon is then sold as in the game. 9 at most in a room of GTA III alone.
-- **Between sessions**: GTA3 Client keeps your money, health, armour and weapons in a save file, one per room; a new game started with Run Archipelago gets them back, with the items received meanwhile. Missions passed do not come back yet.
+- **Between sessions**: each room has one save of the game, which the mod writes after each mission passed (once you are on foot between missions), next to GTA3 Client's save file of the room. **Continue Archipelago** loads it, with the items received meanwhile and the checks it holds sent again; saving into the first slot of a safehouse writes that same save. Until a room has its save, **Run Archipelago** starts a new game, with the money, health, armour and weapons GTA3 Client kept.
 - **Any order**: the mod starts an unlocked mission's marker when the story has not, and lifts the story's locks that only hold for one order (Salvatore's pause between Called a Meeting and Chaperone, his lock between his missions).
 - **Islands**: Staunton Island opens with Last Requests, Shoreside Vale with A Drop in the Ocean, as in the game.
 - **Missions the story closes**: Last Requests closes the Mafia's missions left in Portland, Waka-Gashira Wipeout! Kenji's, Grand Theft Aero Two-Faced Tanner's; their checks are sent with the mission that closes them.
@@ -55,7 +55,7 @@ An [Archipelago](https://archipelago.gg) multiworld integration for classic **Gr
      death_link: false
    ```
 5. Once the room is up, open **GTA3 Client** from the Archipelago Launcher and connect to the room with your slot name.
-6. Start GTA III: the main menu's first button reads **Run Archipelago** while GTA3 Client is connected (**Not connected** otherwise) and starts a new game.
+6. Start GTA III: the main menu's first button reads **Not connected** until GTA3 Client is connected, then **Run Archipelago** (a new game) or, once the room has its save, **Continue Archipelago**.
 7. Keep GTA3 Client open while you play; after a reconnection, the missions passed are sent again.
 
 ## Steam version

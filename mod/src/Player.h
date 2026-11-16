@@ -9,4 +9,6 @@ namespace Player {
     // Puts this weapon (eWeaponType) in the player's hands with the ammo the game's shops give with it, as soon as he is free; false for a number that is no weapon he can hold.
     // Call it on the game thread, for an item received.
     bool GiveWeapon(int weapon);
+    // True while weapons received wait to be put in the player's hands: the items count holds them and the player not yet, so the game is not saved then.
+    bool HasPendingGifts();
 }

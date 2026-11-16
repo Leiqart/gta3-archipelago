@@ -38,3 +38,13 @@ void Checks::Install() {
     Missions::OnMissionPassed(OnMissionPassed);
     plugin::Events::gameProcessEvent += Process;
 }
+
+const std::vector<std::string>& Checks::Passed() {
+    return g_passed;
+}
+
+void Checks::Restore(const std::vector<std::string>& keys) {
+    for (const std::string& key : keys) {
+        if (std::find(g_passed.begin(), g_passed.end(), key) == g_passed.end()) g_passed.push_back(key);
+    }
+}

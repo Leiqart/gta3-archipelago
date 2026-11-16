@@ -11,6 +11,7 @@
 #include "Missions.h"
 #include "Options.h"
 #include "Player.h"
+#include "Saves.h"
 #include "Shops.h"
 #include "Story.h"
 #ifdef GTA3AP_DEV
@@ -44,8 +45,10 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         folder = folder.substr(0, folder.find_last_of('\\') + 1);
         Log::Init(folder + "GTA3Archipelago.log");
         Log::Write("Hello from GTA3Archipelago!");
-        // Here and not in ModThread: hooking the game loop must happen before the game runs it; Missions first, so its events are ready for the others.
+        // Here and not in ModThread: hooking the game loop must happen before the game runs it; Missions first, so its events are ready for the others,
+        // then Saves before ClientLink, so a game's first frame knows whether it was loaded before the client's lines reach the other modules.
         Missions::Install();
+        Saves::Install();
         ClientLink::Install();
         Checks::Install();
         Markers::Install();

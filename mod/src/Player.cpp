@@ -208,6 +208,10 @@ bool Player::GiveWeapon(int weapon) {
     return true;
 }
 
+bool Player::HasPendingGifts() {
+    return !g_pendingGifts.empty();
+}
+
 void Player::Install() {
     ClientLink::On("player", HandlePlayer);
     // initScriptsEvent follows CTheScripts::Init, which every game that starts runs: its state is the game's own until the saved one is given.

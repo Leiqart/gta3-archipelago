@@ -148,6 +148,10 @@ class ModLink:
     def send_weapons(self, weapons: list[int]) -> None:
         self.send(" ".join(["weapons", *map(str, weapons)]))
 
+    # Tells the mod the folder of our slot's game save ("save_dir C:\...\gta3_saves\<seed>_0_1"; "save_dir" alone for none): it saves the game there, and its main menu offers to continue it.
+    def send_save_dir(self, folder: str) -> None:
+        self.send(f"save_dir {folder}".rstrip())
+
     # Sends one received item to the mod: its position in our slot's list, what it does in the game ("unlock 24", "money 10000", "weapon 3", "none 0") and its name.
     def send_item(self, index: int, effect: str, value: int, name: str) -> None:
         self.send(f"item {index} {effect} {value} {name}")

@@ -161,7 +161,17 @@ class GTA3Context(CommonContext):
         for name, value in self.slot_options.items():
             self.mod.send_option(name, value)
         self.mod.send_weapons(self.weapon_items)
+        self.mod.send_save_dir(self.game_save_dir())
         self.send_items_to_mod()
+
+    # The folder of our slot's game save, next to its save file and named like it: the mod saves the game there after each mission and loads it back
+    # with Continue Archipelago; "" when the room did not say its seed, and nothing is saved then.
+    def game_save_dir(self) -> str:
+        if not self.save_file:
+            return ""
+        folder = os.path.splitext(self.save_file)[0]
+        os.makedirs(folder, exist_ok=True)
+        return folder
 
     # Relays to the mod the items our slot has received, from this position in the list to its end, each with what items.py says it does in the game and its name:
     # the whole list when the mod connects, the new ones as the room gives them.

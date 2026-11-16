@@ -93,11 +93,13 @@ def session(seed: str = "1234", slot: int = 1, received: list[int] = ()) -> tupl
 async def main() -> None:
     uzi, money, uzi_license = items.ITEM_NAMED["Uzi"].id, items.ITEM_NAMED["$10000"].id, items.ITEM_NAMED["Uzi License"].id
     context, lines = session(received=[money, uzi])
+    game_saves = os.path.join(saves, "1234_0_1")
     check("a new slot: what the mod hears, in order",
-          lines == ["consumables give_weapon money", "given_index 0", "player", "option need_money 0", "weapons 3 4", "status connected",
+          lines == ["consumables give_weapon money", "given_index 0", "player", "option need_money 0", "weapons 3 4", f"save_dir {game_saves}", "status connected",
                     "item 0 money 10000 $10000", "item 1 give_weapon 3 Uzi"], lines)
     save = Path(context.save_file)
     check("the save file is named after the seed, the team and the slot", save.name == "1234_0_1.json", save.name)
+    check("the game's save folder is made next to it, named like it", Path(game_saves).is_dir())
     check("nothing is written before the mod reports", not save.exists())
 
     await context.on_mod_progress(2, {"money": 10000, "health": 100, "armour": 0, "in_hand": 3, "weapons": [[3, 125]]})
@@ -117,9 +119,10 @@ async def main() -> None:
 
     context, lines = session(received=[money, uzi, uzi_license])
     check("the next session sends what the file kept, before the items",
-          lines[:6] == ["consumables give_weapon money", "given_index 2", "player money=9200 health=80 armour=0 in_hand=3 weapon=3:125", "option need_money 0", "weapons 3 4", "status connected"],
-          lines[:6])
-    check("and every item again, from index 0", lines[6:] == ["item 0 money 10000 $10000", "item 1 give_weapon 3 Uzi", "item 2 weapon 3 Uzi License"], lines[6:])
+          lines[:7] == ["consumables give_weapon money", "given_index 2", "player money=9200 health=80 armour=0 in_hand=3 weapon=3:125", "option need_money 0", "weapons 3 4",
+                        f"save_dir {game_saves}", "status connected"],
+          lines[:7])
+    check("and every item again, from index 0", lines[7:] == ["item 0 money 10000 $10000", "item 1 give_weapon 3 Uzi", "item 2 weapon 3 Uzi License"], lines[7:])
 
     other, other_lines = session(seed="9999")
     check("another room starts from nothing", "given_index 0" in other_lines and "player" in other_lines, other_lines[:3])

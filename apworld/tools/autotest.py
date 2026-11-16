@@ -1,12 +1,14 @@
 """Plays a test run in the real game with nothing to start by hand: generates a room from apworld/players, hosts it on port 38300, opens GTA3 Client and a dev build of GTA III,
 waits for the run to end, then stops everything and sums up the game's log.
 
-Usage: python apworld/tools/autotest.py [--shop | --player]
+Usage: python apworld/tools/autotest.py [--shop | --player | --save]
   (default)  the dev build's autopilot plays the test missions with the settings of GTA3Archipelago-dev.ini, until it has passed all it can or is stuck.
   --shop     the shop check (shop_test=1, nobody plays): the player walks onto the Uzi of Portland's Ammu-Nation without its license, the room sends it, then again with it.
   --player   two sessions, nobody plays: the room sends $10000 and a Shotgun in the first, then the client's save file gets a health, an armour and an Uzi, and the room two $10000 while
              no client is connected; the second, with a new client and a new game, must start with all of it, skip the first $10000 and Shotgun, apply the two sent while away
              in one message, and add the next ones.
+  --save     three sessions of the autopilot, each with a new client and a new game that quits after 2 missions saved: the first starts the room's game (Run Archipelago),
+             the next ones load the room's save (Continue Archipelago) and must go on from it, without passing a mission again nor applying a consumable item twice.
 The game is the one mod/build.cmd installs into (GTA3_GAME, else dist/live-game-test/game), with a dev build (mod/build.cmd dev); Archipelago is ARCHIPELAGO_DIR, else C:/ProgramData/Archipelago.
 GTA3 Client must be closed first: the mod reaches the client on port 2727. The run takes the screen; do not touch the game until it ends.
 The dev settings file is changed for the run (run_in_background=1, or the check's settings) and put back afterwards. A copy of it waits next to it meanwhile:
@@ -31,9 +33,12 @@ LOG = GAME / "scripts" / "GTA3Archipelago.log"
 # Not host.cmd's 38281, so a room it hosts can stay open.
 PORT = "38300"
 # The longest a run may take: a whole run of the autopilot, and each check, which ends once its rounds are done.
-LONGEST = {"run": 3 * 3600, "shop": 10 * 60, "player": 15 * 60}
+LONGEST = {"run": 3 * 3600, "shop": 10 * 60, "player": 15 * 60, "save": 45 * 60}
 # The checks' settings: nobody plays, and the game goes on without the focus.
 CHECK_SETTINGS = "play=0\nrun_in_background=1\nmute=1\nquit_on_stuck=0\nquit_when_done=0\n"
+# The save check's settings: the autopilot plays from the first mission and quits after 2 saves, or when it is stuck (exit code 3).
+SAVE_SETTINGS = "play=1\nrun_in_background=1\nmute=1\nquit_on_stuck=1\nquit_when_done=0\nskip_jobs=1\nquit_after_saves=2\n"
+SAVE_SESSIONS = 3
 SHOP_RESULTS = ("the Uzi was bought", "no Uzi bought")
 
 
@@ -215,6 +220,64 @@ def player_verdict(room: Path) -> None:
     print("The save file:", json.dumps(kept))
 
 
+# The save check: SAVE_SESSIONS sessions in a row, each with a new client and a new game, which quits by itself after 2 missions saved; returns the last game's exit code.
+def save_check(run: Run, deadline: float) -> int | None:
+    for session in range(1, SAVE_SESSIONS + 1):
+        client, gta = run.open_session()
+        try:
+            code = gta.wait(timeout=max(1.0, deadline - time.time()))
+        except subprocess.TimeoutExpired:
+            code = None
+        run.end(gta, client)
+        shutil.copy2(LOG, OUT / f"GTA3Archipelago-session{session}.log")
+        if code != 0:
+            print(f"Session {session} ended with the exit code {code}")
+            return code
+    return 0
+
+
+# The room's game save, in the client's folder of the room: GTA3sf1.b and GTA3sf1.ap; None when the folder is missing.
+def game_save_folder(room: Path) -> Path | None:
+    folders = sorted(path for path in (ARCHIPELAGO / "gta3_saves").glob(room.stem.removeprefix("AP_") + "_*") if path.is_dir())
+    return folders[0] if folders else None
+
+
+# The save check's verdict: each session's log, read for what it started from, what it passed and saved, and the items it applied; returns the exit code for the script.
+def save_verdict(room: Path) -> int:
+    checks = Checks()
+    has = lambda lines, *parts: any(all(part in line for part in parts) for line in lines)
+    passed_before: set[str] = set()
+    for session in range(1, SAVE_SESSIONS + 1):
+        lines = session_log(session)
+        first = session == 1
+        passed = [line.split("(")[-1].rstrip(")") for line in lines if line.startswith("Mission passed:")]
+        started = [line.split(": ", 1)[1] for line in lines if line.startswith("Mission started:") and not line.endswith(": intro")]
+        loaded = next((line for line in lines if line.startswith("Saves: the game is the room's save, loaded")), "")
+        saved_index = int(loaded.split("given_index ")[1].split(",")[0]) if loaded else 0
+        received = [int(line.split("Received item ")[1].split(":")[0]) for line in lines if line.startswith("Received item ")]
+        print(f"--- session {session}: passed {', '.join(passed) or 'none'}; started {', '.join(started[:4]) or 'none'}")
+        if first:
+            checks.check("session 1: the room has no save yet, the button reads Run Archipelago and starts a new game",
+                         has(lines, "Saves: the room's folder is", "it has no save yet") and has(lines, "clicked Run Archipelago") and has(lines, "Saves: a new game starts"))
+        else:
+            checks.check(f"session {session}: the room has its save, the button reads Continue Archipelago and loads it",
+                         has(lines, "Saves: the room's folder is", "it has its save") and has(lines, "clicked Continue Archipelago") and bool(loaded))
+            checks.check(f"session {session}: the loaded game keeps its own money, health and weapons", has(lines, "Player: the game is the room's save"))
+            checks.check(f"session {session}: no mission passed before is passed again", not set(passed) & passed_before, sorted(set(passed) & passed_before))
+            checks.check(f"session {session}: no consumable item the save holds is applied again (all received from index {saved_index} on)",
+                         all(index >= saved_index for index in received), received)
+            sent = [line.split()[1] for line in lines if line.startswith("Check ") and line.endswith("sent to the client")]
+            checks.check(f"session {session}: the missions passed in the save are sent again, once each", set(sent) >= passed_before and len(sent) == len(set(sent)), sent)
+        checks.check(f"session {session}: 2 saves, then the game quits", sum(line.startswith("Saves: saved after the mission") for line in lines) == 2
+                     and has(lines, "quitting the game after 2 saves"))
+        passed_before |= set(passed)
+    folder = game_save_folder(room)
+    checks.check("the room's folder holds GTA3sf1.b and GTA3sf1.ap", bool(folder) and (folder / "GTA3sf1.b").exists() and (folder / "GTA3sf1.ap").exists(), folder)
+    if folder and (folder / "GTA3sf1.ap").exists():
+        print("GTA3sf1.ap:", (folder / "GTA3sf1.ap").read_text(encoding="utf-8").replace("\n", " | "))
+    return checks.sum_up()
+
+
 # What the game's log says of the run: why it ended, the missions passed, the items received, and the checks' lines.
 def sum_up(lines: list[str], exit_code: int | None, mode: str) -> None:
     if mode == "run":
@@ -236,8 +299,9 @@ def main() -> None:
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--shop", action="store_true", help="check that a shop sells a weapon only with its license")
     choice.add_argument("--player", action="store_true", help="check that the client's save file keeps the player's state from one session to the next")
+    choice.add_argument("--save", action="store_true", help="check that Continue Archipelago loads the room's save and goes on from it")
     arguments = parser.parse_args()
-    mode = "shop" if arguments.shop else "player" if arguments.player else "run"
+    mode = "shop" if arguments.shop else "player" if arguments.player else "save" if arguments.save else "run"
     if port_in_use(2727):
         raise SystemExit("Port 2727 is in use: close GTA3 Client first")
     if not (GAME / "gta3.exe").exists() or not INI.exists():
@@ -255,6 +319,8 @@ def main() -> None:
         if mode == "run":
             settings = [line for line in INI.read_text(encoding="ascii").splitlines() if line and not line.startswith("run_in_background=")]
             INI.write_text("\n".join(settings + ["run_in_background=1"]) + "\n", encoding="ascii")
+        elif mode == "save":
+            INI.write_text(SAVE_SETTINGS, encoding="ascii")
         else:
             INI.write_text(CHECK_SETTINGS + ("shop_test=1\n" if mode == "shop" else ""), encoding="ascii")
         run.host(room)
@@ -263,6 +329,8 @@ def main() -> None:
             exit_code = shop_check(run, deadline)
         elif mode == "player":
             exit_code = player_check(run, room, deadline)
+        elif mode == "save":
+            exit_code = save_check(run, deadline)
         else:
             _, gta = run.open_session()
             try:
@@ -276,6 +344,11 @@ def main() -> None:
         if LOG.exists():
             shutil.copy2(LOG, OUT / "GTA3Archipelago.log")
     print(f"Ran {int(time.time() - started)} s")
+    if mode == "save":
+        print(f"The last game's exit code: {exit_code}")
+        verdict = save_verdict(room)
+        print("Dev settings put back; the run's files are in", OUT)
+        return verdict if exit_code == 0 else 1
     if mode == "player":
         for session in (1, 2):
             print(f"--- session {session}")

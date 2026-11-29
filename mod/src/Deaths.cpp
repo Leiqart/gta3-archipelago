@@ -78,6 +78,7 @@ namespace {
 }
 
 void Deaths::Install() {
-    ClientLink::On("kill", HandleKill);
+    // Also at the main menu, where no player exists yet: a death there is spared, instead of waiting to kill the next game's player.
+    ClientLink::On("kill", HandleKill, true);
     plugin::Events::gameProcessEvent += Process;
 }

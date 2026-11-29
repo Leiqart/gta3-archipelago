@@ -1,5 +1,6 @@
 """Generates GTA III rooms for every combination of the options and checks each spoiler: what fills the 73 locations, and what the player starts with.
-Then excluded locations (each takes the place of a license; more than the locations the unlocks leave cannot be filled by GTA III alone), and a few multiworld rooms:
+Then excluded locations (each takes the place of a license; more than the locations the unlocks leave cannot be filled by GTA III alone), island_unlocks items rooms
+(two Progressive Island items, and no island's mission in the playthrough before its copy), and a few multiworld rooms:
 GTA III with A Short Hike (shipped with Archipelago), and two GTA III slots in one room.
 
 Usage: python apworld/tools/check_generation.py
@@ -28,6 +29,7 @@ KINDS = {
     items.MONEY.name: "money",
     **{contact.progressive_item: "progressive" for contact in missions.CONTACTS},
     **{missions.unlock_item_name(mission): "unlock" for mission in UNLOCKS},
+    items.PROGRESSIVE_ISLAND.name: "island",
     **{weapon.name: "license" for weapon in items.WEAPONS},
     **{gift.name: "gift" for gift in items.GIFTS},
 }
@@ -48,9 +50,9 @@ def room(name: str, yamls: dict[str, str], seed: int) -> tuple[int, str, str]:
     return code, spoiler, output
 
 
-def gta_yaml(name: str, order: str, need_money: bool, death_link: bool, start: dict[str, int], excluded: list[str] = ()) -> str:
-    lines = [f"name: {name}", "game: Grand Theft Auto III", "Grand Theft Auto III:", f"  mission_order: {order}", f"  need_money: {str(need_money).lower()}",
-             f"  death_link: {str(death_link).lower()}", f"  arrest_is_death: {str(not death_link).lower()}"]
+def gta_yaml(name: str, order: str, need_money: bool, death_link: bool, start: dict[str, int], excluded: list[str] = (), island: str = "story") -> str:
+    lines = [f"name: {name}", "game: Grand Theft Auto III", "Grand Theft Auto III:", f"  mission_order: {order}", f"  island_unlocks: {island}",
+             f"  need_money: {str(need_money).lower()}", f"  death_link: {str(death_link).lower()}", f"  arrest_is_death: {str(not death_link).lower()}"]
     if start:
         lines += ["  start_inventory_from_pool:"] + [f"    {item}: {count}" for item, count in start.items()]
     if excluded:
@@ -72,6 +74,19 @@ def placed_solo(spoiler: str) -> dict[str, str]:
 # How many items of each kind (see KINDS) a solo room puts on our locations.
 def kinds_placed(spoiler: str) -> dict[str, int]:
     return dict(Counter(KINDS.get(item, "other") for item in placed_solo(spoiler).values()))
+
+
+# The spheres of a solo room's playthrough, in order, each a list of (location, item); an event's location is its own name.
+def playthrough(spoiler: str) -> list[list[tuple[str, str]]]:
+    section = spoiler.split("\nPlaythrough:\n\n", 1)[1].split("\nPaths:", 1)[0]
+    spheres = []
+    for block in re.findall(r"^\d+: \{\n(.*?)^\}", section, re.MULTILINE | re.DOTALL):
+        pairs = []
+        for line in filter(None, (line.strip() for line in block.splitlines())):
+            location = next((name for name in LOCATIONS if line.startswith(name + ": ")), None)
+            pairs.append((location, line[len(location) + 2:]) if location else tuple(line.split(": ", 1)))
+        spheres.append(pairs)
+    return spheres
 
 
 def last_line(output: str) -> str:
@@ -113,6 +128,27 @@ hike = "name: Hiker\ngame: A Short Hike\nA Short Hike: {}\n"
 code, spoiler, output = room("with-hike-excluded", {"GTA3.yaml": gta_yaml("Leiqart", "ordered", False, False, {}, excluded), "Hike.yaml": hike}, 2002)
 lines = [line.strip() for line in spoiler.splitlines() if any(line.startswith(f"{location} (Leiqart): ") for location in excluded)]
 checks.check("with A Short Hike, 2 excluded locations get filler", code == 0 and len(lines) == 2, "; ".join(lines) if code == 0 else last_line(output))
+
+# --- island_unlocks items: two Progressive Island items take two licenses' places, no mission opens an island, and the playthrough reaches each island only after its copy.
+ISLAND_OF = {mission.name: mission.island for mission in missions.ALL_MISSIONS}
+OPENER_EVENTS = {f"{opener} Passed" for opener in missions.ISLAND_OPENERS.values()}
+for order, seed in (("ordered", 3001), ("ordered", 3002), ("free", 3003), ("free", 3004)):
+    name = f"islands-{order}-{seed}"
+    code, spoiler, output = room(name, {"GTA3.yaml": gta_yaml("Leiqart", order, False, False, {}, island="items")}, seed)
+    if code != 0:
+        checks.check(name, False, "generation failed: " + last_line(output))
+        continue
+    expected = {"progressive" if order == "ordered" else "unlock": len(UNLOCKS), "island": items.ISLAND_COPIES, "license": len(items.WEAPONS) - items.ISLAND_COPIES}
+    checks.check(f"{name}: {items.ISLAND_COPIES} Progressive Island in place of {items.ISLAND_COPIES} licenses", kinds_placed(spoiler) == expected, kinds_placed(spoiler))
+    spheres = playthrough(spoiler)
+    found = [index for index, sphere in enumerate(spheres) for _, item in sphere if item == items.PROGRESSIVE_ISLAND.name]
+    events = sorted({item for sphere in spheres for _, item in sphere if item in OPENER_EVENTS})
+    early = [(location, index) for index, sphere in enumerate(spheres) for location, _ in sphere
+             if len(found) == items.ISLAND_COPIES and ((ISLAND_OF.get(location) == missions.STAUNTON and index <= found[0]) or (ISLAND_OF.get(location) == missions.SHORESIDE and index <= found[1]))]
+    checks.check(f"{name}: both copies in the playthrough, no island event, no island's mission before its copy", len(found) == items.ISLAND_COPIES and not events and not early,
+                 f"copies in spheres {found}, events {events}, too early {early}")
+code, spoiler, output = room("islands-with-hike", {"GTA3.yaml": gta_yaml("Leiqart", "free", False, True, {}, island="items"), "Hike.yaml": "name: Hiker\ngame: A Short Hike\nA Short Hike: {}\n"}, 3005)
+checks.check("island_unlocks items with A Short Hike", code == 0, last_line(output))
 
 # --- Multiworld: GTA III with A Short Hike, then two GTA III slots in one room.
 code, spoiler, output = room("with-hike", {"GTA3.yaml": gta_yaml("Leiqart", "free", True, True, {"Uzi License": 1}), "Hike.yaml": hike}, 2003)

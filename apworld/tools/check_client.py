@@ -76,15 +76,15 @@ checks = Checks()
 check = checks.check
 
 
-def session(seed: str = "1234", slot: int = 1, received: list[int] = ()) -> tuple[object, list[str]]:
-    """A client connected to a room of this seed, as our slot, with these item ids received; returns it with the lines it sent the mod."""
+def session(seed: str = "1234", slot: int = 1, received: list[int] = (), island_unlocks: int = 0) -> tuple[object, list[str]]:
+    """A client connected to a room of this seed, as our slot, with these item ids received and this island_unlocks; returns it with the lines it sent the mod."""
     context = client.GTA3Context(None, None)
     lines: list[str] = []
     context.mod.send = lines.append
     context.on_package("RoomInfo", {"seed_name": seed})
     context.team, context.slot = 0, slot
     context.missing_locations = set(client.LOCATION_OF_KEY.values())
-    context.on_package("Connected", {"slot_data": {"need_money": False, "weapon_items": [3, 4], "death_link": False}})
+    context.on_package("Connected", {"slot_data": {"need_money": False, "island_unlocks": island_unlocks, "weapon_items": [3, 4], "death_link": False}})
     context.items_received = [types.SimpleNamespace(item=item_id) for item_id in received]
     context.on_package("ReceivedItems", {"index": 0})
     return context, lines
@@ -95,8 +95,8 @@ async def main() -> None:
     context, lines = session(received=[money, uzi])
     game_saves = os.path.join(saves, "1234_0_1")
     check("a new slot: what the mod hears, in order",
-          lines == ["consumables give_weapon money", "given_index 0", "player", "option need_money 0", "weapons 3 4", f"save_dir {game_saves}", "status connected",
-                    "item 0 money 10000 $10000", "item 1 give_weapon 3 Uzi"], lines)
+          lines == ["consumables give_weapon money", "given_index 0", "player", "option need_money 0", "option island_unlocks 0", "weapons 3 4", f"save_dir {game_saves}",
+                    "status connected", "item 0 money 10000 $10000", "item 1 give_weapon 3 Uzi"], lines)
     save = Path(context.save_file)
     check("the save file is named after the seed, the team and the slot", save.name == "1234_0_1.json", save.name)
     check("the game's save folder is made next to it, named like it", Path(game_saves).is_dir())
@@ -119,10 +119,10 @@ async def main() -> None:
 
     context, lines = session(received=[money, uzi, uzi_license])
     check("the next session sends what the file kept, before the items",
-          lines[:7] == ["consumables give_weapon money", "given_index 2", "player money=9200 health=80 armour=0 in_hand=3 weapon=3:125", "option need_money 0", "weapons 3 4",
-                        f"save_dir {game_saves}", "status connected"],
-          lines[:7])
-    check("and every item again, from index 0", lines[7:] == ["item 0 money 10000 $10000", "item 1 give_weapon 3 Uzi", "item 2 weapon 3 Uzi License"], lines[7:])
+          lines[:8] == ["consumables give_weapon money", "given_index 2", "player money=9200 health=80 armour=0 in_hand=3 weapon=3:125", "option need_money 0",
+                        "option island_unlocks 0", "weapons 3 4", f"save_dir {game_saves}", "status connected"],
+          lines[:8])
+    check("and every item again, from index 0", lines[8:] == ["item 0 money 10000 $10000", "item 1 give_weapon 3 Uzi", "item 2 weapon 3 Uzi License"], lines[8:])
 
     other, other_lines = session(seed="9999")
     check("another room starts from nothing", "given_index 0" in other_lines and "player" in other_lines, other_lines[:3])
@@ -157,10 +157,29 @@ async def main() -> None:
     check("without the room, a check is kept and nothing is sent", context.locations_checked == {location["LM2"], location["LM3"]} and not context.sent,
           (context.sent, context.locations_checked))
     await context.mod.handle_line("check FM4")
-    lost = set(client.LOST_WITH_KEY["FM4"])
+    lost = set(client.lost_with_key(False)["FM4"])
     check("without the room, a closer's check keeps the missions it closes too", {location["FM4"]} | lost <= context.locations_checked, len(context.locations_checked))
     await context.mod.handle_line("check CAT2")
     check("without the room, the goal mission's check keeps the win", context.finished_game and location["CAT2"] in context.locations_checked)
+
+    # --- island_unlocks items: the Progressive Island items open the islands, and Last Requests closes nothing; the other closers still do.
+    progressive_island = items.ITEM_NAMED["Progressive Island"].id
+    context, lines = session(received=[progressive_island, progressive_island, progressive_island], island_unlocks=1)
+    check("island_unlocks items: the mod hears the option", "option island_unlocks 1" in lines, lines)
+    check("each Progressive Island opens the next island, a third gives the last one again",
+          [line for line in lines if line.startswith("item ")] == ["item 0 island 1 Progressive Island", "item 1 island 2 Progressive Island", "item 2 island 2 Progressive Island"], lines)
+    context.sent.clear()
+    await context.mod.handle_line("check FM4")
+    check("island_unlocks items: Last Requests' check is sent alone, the Portland missions stay to play",
+          context.sent == [{"cmd": "LocationChecks", "locations": (location["FM4"],)}] and context.locations_checked == {location["FM4"]}, (context.sent, context.locations_checked))
+    await context.mod.handle_line("check LOVE2")
+    kenji = set(client.lost_with_key(True)["LOVE2"])
+    check("island_unlocks items: Waka-Gashira Wipeout! still closes Kenji's missions", len(kenji) == 5 and kenji <= context.locations_checked, len(context.locations_checked))
+    context, lines = session(island_unlocks=0)
+    context.sent.clear()
+    await context.mod.handle_line("check FM4")
+    check("island_unlocks story: Last Requests' check sends the Portland missions it closes too", set(client.lost_with_key(False)["FM4"]) <= context.locations_checked,
+          len(context.locations_checked))
 
 
 asyncio.run(main())

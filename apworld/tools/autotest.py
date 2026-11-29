@@ -1,7 +1,7 @@
 """Plays a test run in the real game with nothing to start by hand: generates a room from apworld/players, hosts it on port 38300, opens GTA3 Client and a dev build of GTA III,
 waits for the run to end, then stops everything and sums up the game's log.
 
-Usage: python apworld/tools/autotest.py [--shop | --player | --save]
+Usage: python apworld/tools/autotest.py [--shop | --player | --save | --markers]
   (default)  the dev build's autopilot plays the test missions with the settings of GTA3Archipelago-dev.ini, until it has passed all it can or is stuck.
   --shop     the shop check (shop_test=1, nobody plays): the player walks onto the Uzi of Portland's Ammu-Nation without its license, the room sends it, then again with it.
   --player   two sessions, nobody plays: the room sends $10000 and a Shotgun in the first, then the client's save file gets a health, an armour and an Uzi, and the room two $10000 while
@@ -9,6 +9,9 @@ Usage: python apworld/tools/autotest.py [--shop | --player | --save]
              in one message, and add the next ones.
   --save     three sessions of the autopilot, each with a new client and a new game that quits after 2 missions saved: the first starts the room's game (Run Archipelago),
              the next ones load the room's save (Continue Archipelago) and must go on from it, without passing a mission again nor applying a consumable item twice.
+  --markers  a free mode room whose console sends Last Requests' and Espresso-2-Go!'s unlocks; the autopilot plays Give Me Liberty and forces Last Requests to pass, whose passed
+             routine puts Asuka's blip on her condo: it must stay hidden until one of her missions there is unlocked (the 19 Portland missions Last Requests closes may bring one),
+             then show, while Espresso-2-Go!'s blip, at her other place, shows all along.
 The game is the one mod/build.cmd installs into (GTA3_GAME, else dist/live-game-test/game), with a dev build (mod/build.cmd dev); Archipelago is ARCHIPELAGO_DIR, else C:/ProgramData/Archipelago.
 GTA3 Client must be closed first: the mod reaches the client on port 2727. The run takes the screen; do not touch the game until it ends.
 The dev settings file is changed for the run (run_in_background=1, or the check's settings) and put back afterwards. A copy of it waits next to it meanwhile:
@@ -33,12 +36,32 @@ LOG = GAME / "scripts" / "GTA3Archipelago.log"
 # Not host.cmd's 38281, so a room it hosts can stay open.
 PORT = "38300"
 # The longest a run may take: a whole run of the autopilot, and each check, which ends once its rounds are done.
-LONGEST = {"run": 3 * 3600, "shop": 10 * 60, "player": 15 * 60, "save": 45 * 60}
+LONGEST = {"run": 3 * 3600, "shop": 10 * 60, "player": 15 * 60, "save": 45 * 60, "markers": 20 * 60}
 # The checks' settings: nobody plays, and the game goes on without the focus.
 CHECK_SETTINGS = "play=0\nrun_in_background=1\nmute=1\nquit_on_stuck=0\nquit_when_done=0\n"
 # The save check's settings: the autopilot plays from the first mission and quits after 2 saves, or when it is stuck (exit code 3).
 SAVE_SETTINGS = "play=1\nrun_in_background=1\nmute=1\nquit_on_stuck=1\nquit_when_done=0\nskip_jobs=1\nquit_after_saves=2\n"
 SAVE_SESSIONS = 3
+# The markers check's settings: the autopilot plays Give Me Liberty, then forces Last Requests to pass at its launch, and quits when it is stuck (exit code 3).
+MARKERS_SETTINGS = "play=1\nrun_in_background=1\nmute=1\nquit_on_stuck=1\nquit_when_done=0\nskip_jobs=1\npass=frank4\n"
+# The markers check's slot, in its own players folder: free mode, and the two missions it passes hold filler only (the 19 Portland ones Last Requests closes may hold unlocks).
+MARKERS_PLAYERS = REPO / "apworld" / "output" / "autotest-markers-players"
+MARKERS_YAML = """name: {slot}
+game: Grand Theft Auto III
+Grand Theft Auto III:
+  mission_order: free
+  need_money: false
+  death_link: false
+  exclude_locations:
+    - Give Me Liberty
+    - Last Requests
+"""
+# The unlocks the markers check's console sends: Last Requests, whose pass opens Staunton Island and puts Asuka's blip on her condo, and Espresso-2-Go!, which waits at her other place.
+MARKERS_SENT = ("Last Requests Unlock", "Espresso-2-Go! Unlock")
+# Asuka's blip on her condo, as the mod logs it when it shows or hides it (sprite 1 is Asuka's).
+CONDO_BLIP = "the contact blip of sprite 1 at 523, -643"
+# The unlocks of her missions on her condo: Last Requests closes 19 Portland missions, whose checks the client sends, and the items there may hold one of these.
+CONDO_UNLOCKS = ("Sayonara Salvatore Unlock", "Under Surveillance Unlock", "Paparazzi Purge Unlock", "Payday for Ray Unlock", "Two-Faced Tanner Unlock")
 SHOP_RESULTS = ("the Uzi was bought", "no Uzi bought")
 
 
@@ -73,9 +96,9 @@ def wait_for(texts: tuple[str, ...], after: int, deadline: float, gta: subproces
         time.sleep(1)
 
 
-# Generates a room from apworld/players into a fresh folder; returns its .zip.
-def generate_room() -> Path:
-    code, room, output = generate(OUT, REPO / "apworld" / "players")
+# Generates a room from a players folder, apworld/players unless told, into a fresh folder; returns its .zip.
+def generate_room(players: Path = REPO / "apworld" / "players") -> Path:
+    code, room, output = generate(OUT, players)
     if code != 0 or room is None:
         raise SystemExit("Generation failed:\n" + output[-4000:])
     return room
@@ -278,6 +301,43 @@ def save_verdict(room: Path) -> int:
     return checks.sum_up()
 
 
+# The markers check: the console sends MARKERS_SENT before the game starts, the autopilot plays up to Last Requests' forced pass, then the blips have 10 s to follow it.
+def markers_check(run: Run, deadline: float) -> int | None:
+    for item in MARKERS_SENT:
+        run.console(f"/send {run.slot} {item}")
+    # The game writes its log anew once started: the last run's is removed first, or its lines would be read as this one's.
+    LOG.unlink(missing_ok=True)
+    _, gta = run.open_session()
+    if wait_for(("Mission passed: frank4",), 0, deadline, gta) < 0:
+        print("Last Requests never passed")
+        return gta.poll()
+    time.sleep(10)
+    return gta.poll()
+
+
+# The markers check's verdict, read in the game's log: Asuka's condo blip hidden from Last Requests' pass until one of her missions there is unlocked, then shown, and Espresso-2-Go!'s kept; returns the exit code.
+def markers_verdict() -> int:
+    lines = read_lines(OUT / "GTA3Archipelago.log")
+    has = lambda lines, *parts: any(all(part in line for part in parts) for line in lines)
+    skipped = next((index for index, line in enumerate(lines) if line.startswith("Autopilot: skipped frank4")), len(lines))
+    unlocked = next((index for index, line in enumerate(lines) if line.startswith("Received item") and any(item in line for item in CONDO_UNLOCKS)), len(lines))
+    checks = Checks()
+    for item in MARKERS_SENT:
+        checks.check(f"the game receives {item}", has(lines, "Received item", item))
+    checks.check("Last Requests is forced to pass at its launch", has(lines[skipped:], "Mission passed: frank4"))
+    checks.check("Espresso-2-Go! gets a blip on its marker, at Asuka's other place, and keeps it",
+                 has(lines, "Markers: added a blip for mission 72") and not has(lines, "Markers: removed the blip of mission 72"))
+    checks.check("Asuka's blip on her condo, put by Last Requests' pass, is hidden while none of her missions there is unlocked", has(lines[skipped:unlocked], "Markers: hides " + CONDO_BLIP))
+    checks.check("it does not show before one of them is unlocked", not has(lines[skipped:unlocked], "Markers: shows " + CONDO_BLIP))
+    if unlocked < len(lines):
+        print("   One of her missions on her condo is unlocked by:", lines[unlocked])
+        checks.check("it shows once one of them is unlocked", has(lines[unlocked:], "Markers: shows " + CONDO_BLIP))
+    for line in lines:
+        if line.startswith(("Markers:", "Mission passed:", "Received item")) or "stuck" in line:
+            print("  ", line)
+    return checks.sum_up()
+
+
 # What the game's log says of the run: why it ended, the missions passed, the items received, and the checks' lines.
 def sum_up(lines: list[str], exit_code: int | None, mode: str) -> None:
     if mode == "run":
@@ -300,8 +360,9 @@ def main() -> None:
     choice.add_argument("--shop", action="store_true", help="check that a shop sells a weapon only with its license")
     choice.add_argument("--player", action="store_true", help="check that the client's save file keeps the player's state from one session to the next")
     choice.add_argument("--save", action="store_true", help="check that Continue Archipelago loads the room's save and goes on from it")
+    choice.add_argument("--markers", action="store_true", help="check that a contact's blip shows only where one of the unlocked missions waits")
     arguments = parser.parse_args()
-    mode = "shop" if arguments.shop else "player" if arguments.player else "save" if arguments.save else "run"
+    mode = "shop" if arguments.shop else "player" if arguments.player else "save" if arguments.save else "markers" if arguments.markers else "run"
     if port_in_use(2727):
         raise SystemExit("Port 2727 is in use: close GTA3 Client first")
     if not (GAME / "gta3.exe").exists() or not INI.exists():
@@ -310,7 +371,12 @@ def main() -> None:
         shutil.copy2(INI_COPY, INI)
         print("A run stopped before putting the dev settings back: they are put back now, from", INI_COPY)
     run = Run(slot_name())
-    room = generate_room()
+    if mode == "markers":
+        MARKERS_PLAYERS.mkdir(parents=True, exist_ok=True)
+        (MARKERS_PLAYERS / "GTA3.yaml").write_text(MARKERS_YAML.format(slot=run.slot), encoding="utf-8")
+        room = generate_room(MARKERS_PLAYERS)
+    else:
+        room = generate_room()
     print("Room:", room)
     shutil.copy2(INI, INI_COPY)
     started = time.time()
@@ -321,6 +387,8 @@ def main() -> None:
             INI.write_text("\n".join(settings + ["run_in_background=1"]) + "\n", encoding="ascii")
         elif mode == "save":
             INI.write_text(SAVE_SETTINGS, encoding="ascii")
+        elif mode == "markers":
+            INI.write_text(MARKERS_SETTINGS, encoding="ascii")
         else:
             INI.write_text(CHECK_SETTINGS + ("shop_test=1\n" if mode == "shop" else ""), encoding="ascii")
         run.host(room)
@@ -331,6 +399,8 @@ def main() -> None:
             exit_code = player_check(run, room, deadline)
         elif mode == "save":
             exit_code = save_check(run, deadline)
+        elif mode == "markers":
+            exit_code = markers_check(run, deadline)
         else:
             _, gta = run.open_session()
             try:
@@ -349,6 +419,11 @@ def main() -> None:
         verdict = save_verdict(room)
         print("Dev settings put back; the run's files are in", OUT)
         return verdict if exit_code == 0 else 1
+    if mode == "markers":
+        print(f"The game's exit code: {exit_code} (None: still running when the check ended)")
+        verdict = markers_verdict()
+        print("Dev settings put back; the run's files are in", OUT)
+        return verdict
     if mode == "player":
         for session in (1, 2):
             print(f"--- session {session}")

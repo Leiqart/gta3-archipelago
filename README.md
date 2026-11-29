@@ -96,6 +96,7 @@ setx PLUGIN_SDK_DIR "C:\path\to\plugin-sdk"
   - `--shop`: nobody plays; the player walks onto the Uzi of Portland's Ammu-Nation before and after the room sends its license, to check that the shop sells it only with the license.
   - `--player`: two sessions in a row; the second, with a new client and a new game, must get back the first one's money, health, armour and weapons, skip the items already applied, and apply those received in between.
   - `--save`: three sessions in a row, each quitting after 2 missions saved; the first starts with Run Archipelago, the next ones with Continue Archipelago, and must go on from the save without passing a mission again nor applying a consumable item twice.
+  - `--markers`: a free mode room that sends Last Requests' and Espresso-2-Go!'s unlocks; once Last Requests passes, Asuka's blip on her condo must stay hidden until one of her missions there is unlocked, while Espresso-2-Go!'s, at her other place, shows.
 - `python apworld\tools\check_client.py` checks GTA3 Client's lines to the mod and its save file, with stubs in place of Archipelago and no game.
 - `python apworld\tools\check_generation.py` generates a room for every combination of the options (and a few with other games) and checks what each one holds, once the apworld is installed.
 

@@ -9,6 +9,7 @@
 #include "CTheScripts.h"
 #include "CTimer.h"
 #include "common.h"
+#include "Checks.h"
 #include "Log.h"
 #include "MainScript.h"
 #include "Markers.h"
@@ -256,10 +257,18 @@ namespace {
         }
     }
 
-    // Any order: an unlocked mission whose trigger does not run gets it started, once a game, as the mission whose pass starts it in the story may not be passed yet.
+    // True when this game has passed the mission: the text key of its trigger's title is the key its pass registers, which Checks keeps (a loaded save's included).
+    bool IsPassed(const Mission& mission) {
+        if (!mission.trigger.titleAt) return false;
+        const std::string key = MainScript::Bytes().c_str() + mission.trigger.titleAt;
+        const std::vector<std::string>& passed = Checks::Passed();
+        return std::find(passed.begin(), passed.end(), key) != passed.end();
+    }
+
+    // Any order: an unlocked mission whose trigger does not run gets it started, once a game, as the mission whose pass starts it in the story may not be passed yet; a passed one is left alone, its trigger would only end again.
     void StartMissingTriggers() {
         for (Mission& mission : g_missions) {
-            if (!mission.unlocked || mission.running || mission.started || !mission.trigger.end) continue;
+            if (!mission.unlocked || mission.running || mission.started || !mission.trigger.end || IsPassed(mission)) continue;
             mission.started = true;
             StartNewScript(static_cast<unsigned int>(mission.trigger.start));
             Log::Write("Markers: started the trigger of mission " + Name(mission) + " at " + std::to_string(mission.trigger.start));
@@ -291,16 +300,27 @@ namespace {
         }
     }
 
-    // A contact's marker shows on the radar and on the ground only while one of its unlocked missions waits there; the blips of other sprites (save houses) are left alone.
-    void ShowWaitingContacts() {
-        std::array<bool, RADAR_SPRITE_COUNT> managed{}, waiting{};
+    // True when an unlocked mission's trigger waits on a marker at this place.
+    bool MissionWaitsAt(const CVector& place) {
         for (const Mission& mission : g_missions) {
-            managed[mission.sprite] = mission.sprite != RADAR_SPRITE_NONE;
-            if (mission.unlocked && mission.running) waiting[mission.sprite] = true;
+            if (mission.unlocked && mission.running && (mission.trigger.marker - place).Magnitude2D() < kSamePlace) return true;
         }
+        return false;
+    }
+
+    // A contact's blip shows on the radar and on the ground only where one of the unlocked missions waits, each place on its own (Asuka has two); the blips of other sprites (save houses) are left alone.
+    void ShowWaitingContacts() {
+        std::array<bool, RADAR_SPRITE_COUNT> managed{};
+        for (const Mission& mission : g_missions) managed[mission.sprite] = mission.sprite != RADAR_SPRITE_NONE;
         for (tRadarTrace& blip : CRadar::ms_RadarTrace) {
             if (!blip.m_bInUse || blip.m_nBlipType != BLIP_CONTACTPOINT || blip.m_nRadarSprite >= RADAR_SPRITE_COUNT || !managed[blip.m_nRadarSprite]) continue;
-            blip.m_nBlipDisplay = waiting[blip.m_nRadarSprite] ? BLIP_DISPLAY_BOTH : BLIP_DISPLAY_NEITHER;
+            const bool show = MissionWaitsAt(blip.m_vecPos);
+            const unsigned short display = show ? BLIP_DISPLAY_BOTH : BLIP_DISPLAY_NEITHER;
+            if (blip.m_nBlipDisplay == display) continue;
+            blip.m_nBlipDisplay = display;
+            // Logged on each change only, with the sprite and the place, so a log tells which contact showed where.
+            Log::Write(std::string("Markers: ") + (show ? "shows" : "hides") + " the contact blip of sprite " + std::to_string(blip.m_nRadarSprite) + " at " +
+                       std::to_string(static_cast<int>(blip.m_vecPos.x)) + ", " + std::to_string(static_cast<int>(blip.m_vecPos.y)));
         }
     }
 

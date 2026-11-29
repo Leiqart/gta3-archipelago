@@ -137,7 +137,7 @@ SIDE_MISSIONS = [
 # Every location of the apworld: the story missions, then the side missions.
 ALL_MISSIONS = MISSIONS + SIDE_MISSIONS
 
-# The two missions whose passed routines open the next island in the game, and the event each one gives the logic.
+# The two missions whose passed routines open the next island in the game, and the event each one gives the logic; with island_unlocks items, the Progressive Island items open them instead.
 ISLAND_OPENERS = {
     STAUNTON: "Last Requests",
     SHORESIDE: "A Drop in the Ocean",
@@ -177,6 +177,11 @@ def mission_named(name: str) -> Mission:
     return next(mission for mission in ALL_MISSIONS if mission.name == name)
 
 
-def closer_of(name: str) -> str | None:
-    """The mission whose pass closes this one for good, if the story has one."""
-    return next((closer for closer, closed in CLOSES.items() if name in closed), None)
+def closes(island_items: bool) -> dict[str, tuple[str, ...]]:
+    """The missions each closer closes for good in a slot: with island_unlocks items, Last Requests closes none, as the first island item sets its flag (g832) and the mod takes its closing off."""
+    return {closer: closed for closer, closed in CLOSES.items() if not (island_items and closer == ISLAND_OPENERS[STAUNTON])}
+
+
+def closer_of(name: str, island_items: bool = False) -> str | None:
+    """The mission whose pass closes this one for good in a slot, if the story has one."""
+    return next((closer for closer, closed in closes(island_items).items() if name in closed), None)

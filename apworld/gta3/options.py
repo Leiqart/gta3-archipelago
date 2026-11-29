@@ -11,6 +11,14 @@ class MissionOrder(Choice):
     default = 0
 
 
+class IslandUnlocks(Choice):
+    """Story opens Staunton Island with Last Requests and Shoreside Vale with A Drop in the Ocean, as in the game, and Last Requests closes the Portland missions not passed yet; items opens them with two Progressive Island items, Staunton Island first, and no mission opens or closes them."""
+    display_name = "Island Unlocks"
+    option_story = 0
+    option_items = 1
+    default = 0
+
+
 class NeedMoney(Toggle):
     """On, Bomb Da Base: Act II asks for $100000 and The Exchange for $500000 as in the game; off, the mod lets both start without paying."""
     display_name = "Need Money"
@@ -24,6 +32,7 @@ class ArrestIsDeath(DefaultOnToggle):
 @dataclass
 class GTA3Options(PerGameCommonOptions):
     mission_order: MissionOrder
+    island_unlocks: IslandUnlocks
     need_money: NeedMoney
     death_link: DeathLink
     arrest_is_death: ArrestIsDeath

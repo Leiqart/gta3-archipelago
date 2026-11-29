@@ -13,7 +13,7 @@ class ItemData:
     # How Archipelago treats it, in its own words: "progression" (the logic needs it to reach locations), "useful" (worth having, the logic does not need it) or "filler".
     classification: str
     # What the mod does with it, in the words of docs/protocol.md: "unlock" a mission by its number, give "money", let the shops sell a "weapon" by its number,
-    # or "give_weapon": put a weapon in the player's hands, by its number, with the ammo the game's shops give with it.
+    # "give_weapon": put a weapon in the player's hands, by its number, with the ammo the game's shops give with it, or open an "island" by its number.
     effect: str
     # What each copy gives, in the order our slot receives them (mission numbers, an amount, or a weapon's number): the nth copy gives the nth value, a copy past the last gives the last again.
     values: tuple[int, ...]
@@ -24,6 +24,10 @@ class ItemData:
 
 # The filler item, given in the game as money.
 MONEY = ItemData("$10000", 2, "filler", "money", (10000,), consumable=True)
+
+# island_unlocks items: each copy opens the next island, by its number for the mod: 1 Staunton Island, then 2 Shoreside Vale.
+PROGRESSIVE_ISLAND = ItemData("Progressive Island", 99, "progression", "island", (1, 2))
+ISLAND_COPIES = len(PROGRESSIVE_ISLAND.values)
 
 # The weapons the shops sell that are items: a shop shows one out of stock until our slot has received its license.
 # Each value is the game's number for the weapon, plugin-sdk's eWeaponType (enums/eWeaponType.h), named at the end of its line.
@@ -63,6 +67,7 @@ ITEMS = [
       for contact in CONTACTS),
     # Free mode: each story mission's own unlock; Give Me Liberty has none, as the intro starts it.
     *(ItemData(unlock_item_name(mission), mission.unlock_id, "progression", "unlock", (mission.number,)) for mission in MISSIONS if mission.unlock_id),
+    PROGRESSIVE_ISLAND,
     *WEAPONS,
     *GIFTS,
 ]

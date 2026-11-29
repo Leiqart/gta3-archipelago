@@ -7,13 +7,18 @@ from CommonClient import CommonContext, get_base_parser, gui_enabled, handle_url
 from NetUtils import ClientStatus
 
 from ..items import CONSUMABLE_EFFECTS, effects_of
-from ..missions import ALL_MISSIONS, CLOSES, GOAL_MISSION, mission_named
+from ..missions import ALL_MISSIONS, GOAL_MISSION, closes, mission_named
 from .mod_link import ModLink, clean_player, is_count, player_words
 
 # The location of each text key the game registers when a mission is passed: the mod sends the key, the room wants the id.
 LOCATION_OF_KEY = {mission.key: mission.location_id for mission in ALL_MISSIONS}
-# The locations of the missions each closer's pass loses for good, by the closer's key: they are checked with it, as the game will never pass them.
-LOST_WITH_KEY = {mission_named(closer).key: [mission_named(name).location_id for name in closed] for closer, closed in CLOSES.items()}
+
+
+def lost_with_key(island_items: bool) -> dict[str, list[int]]:
+    """The locations of the missions each closer's pass loses for good in a slot, by the closer's key: they are checked with it, as the game will never pass them."""
+    return {mission_named(closer).key: [mission_named(name).location_id for name in closed] for closer, closed in closes(island_items).items()}
+
+
 # The key the game registers when the goal mission is passed: its check also tells the room our slot has won.
 GOAL_KEY = next(mission.key for mission in ALL_MISSIONS if mission.name == GOAL_MISSION)
 # The folder, in Archipelago's own, of the files that keep what a slot's sessions leave for the next one.
@@ -34,6 +39,8 @@ class GTA3Context(CommonContext):
         self.mod = ModLink(on_check=self.on_mod_check, on_death=self.on_mod_death, on_progress=self.on_mod_progress, on_mod_connected=self.send_slot_to_mod)
         # Our slot's options the mod plays by, from the room's slot data; empty until the room has connected us.
         self.slot_options: dict[str, int] = {}
+        # The missions each closer loses for good in our slot, as lost_with_key gives them; the story's way until the room's slot data says what opens the islands.
+        self.lost_with_key = lost_with_key(False)
         # What our slot keeps between sessions, {"given_index": <count>, "player": <state>}, as the game has it now, and as its save file has it: the saver writes the file when they differ.
         # Both None until the room has connected us: the mod hears nothing of the room before.
         self.kept: dict | None = None
@@ -55,7 +62,7 @@ class GTA3Context(CommonContext):
             return
         # CommonContext sends every location of locations_checked again each time the room connects us, so a check made while the room is away is not lost.
         self.locations_checked.add(location_id)
-        self.locations_checked.update(LOST_WITH_KEY.get(key, ()))
+        self.locations_checked.update(self.lost_with_key.get(key, ()))
         if key == GOAL_KEY:
             # Once finished_game is set, CommonContext also tells the room again that we won, each time it connects us.
             self.finished_game = True
@@ -64,14 +71,14 @@ class GTA3Context(CommonContext):
             return
         if not await self.check_locations([location_id]):
             logger.info(f"Check {key} not sent: already checked or unknown location")
-        if key in LOST_WITH_KEY:
+        if key in self.lost_with_key:
             await self.check_lost_missions(key)
         if key == GOAL_KEY:
             await self.send_goal()
 
     # Checks the missions this closer's pass has lost for good; those already passed are already checked, and the room ignores them.
     async def check_lost_missions(self, key: str) -> None:
-        sent = await self.check_locations(LOST_WITH_KEY[key])
+        sent = await self.check_locations(self.lost_with_key[key])
         if sent:
             names = ", ".join(self.location_names.lookup_in_slot(location_id) for location_id in sorted(sent))
             logger.info(f"Mission {key} closed {len(sent)} missions of the story, checked too: {names}")
@@ -199,9 +206,11 @@ class GTA3Context(CommonContext):
         if cmd == "RoomInfo":
             self.room_seed = args.get("seed_name")
         elif cmd == "Connected":
-            # A slot generated before an option existed has none in its slot data: it plays the game's way (money needed, no DeathLink, every weapon sold as the story says).
+            # A slot generated before an option existed has none in its slot data: it plays the game's way (money needed, islands opened by the story, no DeathLink, every weapon sold as the story says).
             slot_data = args["slot_data"]
-            self.slot_options = {"need_money": int(slot_data.get("need_money", True))}
+            island_items = bool(slot_data.get("island_unlocks", 0))
+            self.slot_options = {"need_money": int(slot_data.get("need_money", True)), "island_unlocks": int(island_items)}
+            self.lost_with_key = lost_with_key(island_items)
             self.weapon_items = [int(weapon) for weapon in slot_data.get("weapon_items", [])]
             self.arrest_is_death = bool(slot_data.get("arrest_is_death", True))
             Utils.async_start(self.update_death_link(bool(slot_data.get("death_link", False))), name="update death link")

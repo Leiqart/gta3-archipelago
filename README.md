@@ -93,17 +93,6 @@ setx PLUGIN_SDK_DIR "C:\path\to\plugin-sdk"
 - **Dev build**: adds an autopilot that skips the start-up videos, starts a game and plays the test missions by itself (F8 pauses it), and cheat keys: F3 fails the running mission, F5 teleports to the mission blip, F6 kills the character the mission marks, F7 gives a car, F9 writes the position to the log. Never ship a dev build.
 - **VS Code**: with the libraries cloned next to this repository, `GTAPIII.code-workspace` opens the three folders side by side.
 
-### Tests
-
-- `python apworld\tools\autotest.py` plays a test run with nothing started by hand: it generates a room from `apworld\players`, hosts it on port 38300, opens GTA3 Client and the game (with a dev build installed), lets the autopilot play, and sums up the game's log. Close GTA3 Client first, and leave the game alone until the run ends.
-  - `--shop`: nobody plays; the player walks onto the Uzi of Portland's Ammu-Nation before and after the room sends its license, to check that the shop sells it only with the license.
-  - `--player`: two sessions in a row; the second, with a new client and a new game, must get back the first one's money, health, armour and weapons, skip the items already applied, and apply those received in between.
-  - `--save`: three sessions in a row, each quitting after 2 missions saved; the first starts with Run Archipelago, the next ones with Continue Archipelago, and must go on from the save without passing a mission again nor applying a consumable item twice.
-  - `--markers`: a free mode room that sends Last Requests' and Espresso-2-Go!'s unlocks; once Last Requests passes, Asuka's blip on her condo must stay hidden until one of her missions there is unlocked, while Espresso-2-Go!, at her other place on Shoreside Vale, still closed, gets none.
-  - `--islands`: an `island_unlocks: items` room, in two sessions; Last Requests' pass must leave Staunton Island closed, each Progressive Island must open the next island without closing Portland's missions, and the second session, loading the save, must find both islands open.
-- `python apworld\tools\check_client.py` checks GTA3 Client's lines to the mod and its save file, with stubs in place of Archipelago and no game.
-- `python apworld\tools\check_generation.py` generates a room for every combination of the options (and a few with other games) and checks what each one holds, once the apworld is installed.
-
 ## Credits
 
 This mod stands on the shoulders of the GTA modding community. Thank you to:

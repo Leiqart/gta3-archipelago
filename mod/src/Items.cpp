@@ -6,6 +6,7 @@
 #include "plugin.h"
 #include "CWorld.h"
 #include "ClientLink.h"
+#include "Islands.h"
 #include "Items.h"
 #include "Log.h"
 #include "Markers.h"
@@ -26,15 +27,24 @@ namespace {
     std::vector<std::string> g_received;
     std::size_t g_receivedBefore = 0;
 
-    // Does what the client says an item does: unlock a mission by its number, add money, let the shops sell a weapon by its number, or put a weapon in the player's hands;
+    // Does what the client says an item does: unlock a mission by its number, add money, let the shops sell a weapon by its number, put a weapon in the player's hands, or open the islands up to one;
     // false for an effect this mod does not know, or a weapon the player cannot hold.
     bool Apply(const std::string& effect, int value) {
         if (effect == "unlock") Markers::Unlock(static_cast<unsigned char>(value));
+        else if (effect == "island") Islands::Unlock(value);
         else if (effect == "money") CWorld::Players[CWorld::PlayerInFocus].m_nMoney += value;
         else if (effect == "weapon") Shops::Unlock(value);
         else if (effect == "give_weapon") return Player::GiveWeapon(value);
         else if (effect != "none") return false;
         return true;
+    }
+
+    // An item's name as the player reads it: an island item names the island it opens, and a mission's unlock says when its island stays closed for now.
+    std::string Shown(const std::string& effect, int value, const std::string& name) {
+        if (effect == "island" && value >= Islands::kStaunton && value <= Islands::kShoreside) return name + " (" + Islands::Name(static_cast<Islands::Island>(value)) + ")";
+        if (effect != "unlock") return name;
+        const Islands::Island island = Markers::IslandOf(static_cast<unsigned char>(value));
+        return Islands::StaysClosed(island) ? name + " (" + Islands::Name(island) + " still closed)" : name;
     }
 
     // One "consumables <effect> ..." line: the effects whose items are applied once; the list takes the place of the one before, and is logged when it changes.
@@ -94,7 +104,7 @@ namespace {
             return;
         }
         Log::Write("Received item " + std::to_string(index) + ": " + name + " (" + effect + " " + std::to_string(value) + ")");
-        g_received.push_back(name);
+        g_received.push_back(Shown(effect, value, name));
     }
 
     // Runs once per frame: shows the items received in one message once their burst is over, as one message each would keep the screen busy for a minute.

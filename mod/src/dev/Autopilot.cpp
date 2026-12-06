@@ -27,6 +27,7 @@
 #include "common.h"
 #include "extensions/ScriptCommands.h"
 #include "../ClientLink.h"
+#include "../Islands.h"
 #include "../Log.h"
 #include "../MainScript.h"
 #include "../Markers.h"
@@ -303,12 +304,9 @@ namespace {
         return level == STAUNTON_ISLAND ? 1 : level == SHORESIDE_VALE ? 2 : 0;
     }
 
-    // True when the story has opened the sheet's island, as a player could not reach it before: Last Requests opens Staunton Island (g1084), A Drop in the Ocean Shoreside Vale (g1348).
+    // True when the sheet's island is open, as a player could not reach it before: by Last Requests and A Drop in the Ocean in the story, by the Progressive Island items with island_unlocks items.
     bool IslandOpen(const Sheets::Sheet& sheet) {
-        const int island = Island(sheet);
-        if (island == 1) return Actions::ScriptGlobal(1084) == 1;
-        if (island == 2) return Actions::ScriptGlobal(1348) == 1;
-        return true;
+        return Islands::IsOpen(static_cast<Islands::Island>(Island(sheet)));
     }
 
     // A sheet's mission number in main.scm, found by its script name ("luigi2" is 20), as the markers know missions by number; -1 for none.
@@ -324,6 +322,8 @@ namespace {
 
     // Logged once each time the autopilot finds nothing it can play yet, so a run waiting for an Archipelago unlock shows why.
     bool g_waitingSaid = false;
+    // Why the unlocked missions the autopilot waits for cannot be played, as last logged: logged again each time it changes.
+    std::string g_waitingWhy;
 
     // The sheets in the order the autopilot tries them: those of the first= setting, then the others, each group in the run's order.
     std::vector<const Sheets::Sheet*> SheetsInOrder() {
@@ -345,6 +345,7 @@ namespace {
             return true;
         }
         bool waiting = false;
+        std::string why;
         for (const Sheets::Sheet* next : SheetsInOrder()) {
             const Sheets::Sheet& sheet = *next;
             if (Sheets::Done(sheet) || (Settings::SkipJobs() && sheet.startWithButton) || Settings::Skips(sheet.script)) continue;
@@ -352,10 +353,17 @@ namespace {
             const int number = MissionNumber(sheet);
             if ((number >= 0 && !Markers::IsPlayable(static_cast<unsigned char>(number))) || !IslandOpen(sheet)) {
                 waiting = true;
+                const char* state = number >= 0 ? Markers::StateOf(static_cast<unsigned char>(number)) : "island closed";
+                if (std::string(state) != "locked") why += std::string(why.empty() ? "" : ", ") + sheet.script + " (" + state + ")";
                 continue;
             }
             g_waitingSaid = false;
-            if (!sheet.start) return false;
+            if (!sheet.start) {
+                const std::string blocked = std::string(sheet.script) + " is playable, but its sheet has no start place";
+                if (blocked != g_waitingWhy) Log::Write("Autopilot: " + blocked);
+                g_waitingWhy = blocked;
+                return false;
+            }
             if (sheet.beforeStart) sheet.beforeStart();
             const int now = CTimer::m_snTimeInMilliseconds;
             // Most missions start on foot; a side mission like RC Toyz starts with the player in a vehicle of its model.
@@ -389,6 +397,8 @@ namespace {
         if (waiting) {
             if (!g_waitingSaid) Log::Write("Autopilot: nothing can be played yet, waiting for an unlock");
             g_waitingSaid = true;
+            if (why != g_waitingWhy) Log::Write("Autopilot: unlocked but not playable yet: " + (why.empty() ? std::string("none") : why));
+            g_waitingWhy = why;
             // Waiting for another player of the room to send an unlock is no sign of being stuck, however long it takes: the stuck clocks wait too.
             g_lastChangeTime = g_lastProgressTime = CTimer::m_snTimeInMilliseconds;
             return false;

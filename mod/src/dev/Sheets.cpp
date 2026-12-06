@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <string>
 #include <vector>
+#include "../Options.h"
 #include "Actions.h"
 #include "Sheets.h"
 
@@ -21,9 +22,10 @@ namespace {
         {1396, {"asuka5"}},
     };
 
-    // True once the story has closed this mission for good: it can never be played again.
+    // True once the story has closed this mission for good: it can never be played again. With island_unlocks items, Staunton Island's flag (g832) closes nothing: the mod keeps Portland's triggers.
     bool Closed(const std::string& script) {
         for (const Closer& closer : kClosers) {
+            if (closer.flag == kClosers[0].flag && Options::IslandItems()) continue;
             if (Actions::ScriptGlobal(closer.flag) == 1 && std::find(closer.scripts.begin(), closer.scripts.end(), script) != closer.scripts.end()) return true;
         }
         return false;

@@ -4,6 +4,7 @@
 #include "Checks.h"
 #include "ClientLink.h"
 #include "Deaths.h"
+#include "Islands.h"
 #include "Items.h"
 #include "Log.h"
 #include "Markers.h"
@@ -53,6 +54,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         Checks::Install();
         Markers::Install();
         Story::Install();
+        Islands::Install();
         Options::Install();
         Shops::Install();
         Items::Install();

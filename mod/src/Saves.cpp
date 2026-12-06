@@ -15,6 +15,7 @@
 #include "common.h"
 #include "Checks.h"
 #include "ClientLink.h"
+#include "Islands.h"
 #include "Items.h"
 #include "Log.h"
 #include "Message.h"
@@ -166,9 +167,9 @@ namespace {
         g_starting = true;
     }
 
-    // True when the player is free, on foot and between missions, as a safehouse save needs: the game saves no player sitting in a car, nor a mission's script.
+    // True when the player is free, on foot and between missions, as a safehouse save needs (the game saves no player sitting in a car, nor a mission's script), and no island waits to open.
     bool CanSave() {
-        return Player::IsFree() && !FindPlayerPed()->m_bInVehicle && Missions::Between() && !Player::HasPendingGifts();
+        return Player::IsFree() && !FindPlayerPed()->m_bInVehicle && Missions::Between() && !Player::HasPendingGifts() && !Islands::Pending();
     }
 
     // Saves the game a mission was passed in, once the player can be saved.

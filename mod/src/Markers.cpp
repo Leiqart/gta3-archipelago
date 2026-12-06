@@ -10,12 +10,16 @@
 #include "CTimer.h"
 #include "common.h"
 #include "Checks.h"
+#include "Islands.h"
 #include "Log.h"
 #include "MainScript.h"
 #include "Markers.h"
 
 namespace {
     using MainScript::Command;
+    using Islands::kPortland;
+    using Islands::kShoreside;
+    using Islands::kStaunton;
 
     // The player as the triggers name him: global 528, where main.scm keeps his handle.
     const std::string kPlayer = MainScript::Global(528);
@@ -45,10 +49,11 @@ namespace {
         CVector marker;
     };
 
-    // A mission started from a contact's marker or phone: its number in main.scm, the contact's radar sprite (none for Marty's phone, which has no blip), and its state.
+    // A mission started from a contact's marker or phone: its number in main.scm, the contact's radar sprite (none for Marty's phone, which has no blip), its island as missions.py has it, and its state.
     struct Mission {
         unsigned char number;
         unsigned short sprite;
+        Islands::Island island;
         // Unlocked by an item of the room, for every game played with it.
         bool unlocked = false;
         Trigger trigger;
@@ -64,70 +69,70 @@ namespace {
 
     // Every story mission started from a contact, in story order; Give Me Liberty and Luigi's Girls are left out, as the intro starts them.
     Mission g_missions[] = {
-        {20, RADAR_SPRITE_LUIGI},  // Don't Spank Ma Bitch Up
-        {21, RADAR_SPRITE_LUIGI},  // Drive Misty For Me
-        {24, RADAR_SPRITE_JOEY},   // Mike Lips Last Lunch
-        {25, RADAR_SPRITE_JOEY},   // Farewell 'Chunky' Lee Chong
-        {26, RADAR_SPRITE_JOEY},   // Van Heist
-        {27, RADAR_SPRITE_JOEY},   // Cipriani's Chauffeur
-        {28, RADAR_SPRITE_JOEY},   // Dead Skunk in the Trunk
-        {29, RADAR_SPRITE_JOEY},   // The Getaway
-        {30, RADAR_SPRITE_TONY},   // Taking Out the Laundry
-        {31, RADAR_SPRITE_TONY},   // The Pick-Up
-        {32, RADAR_SPRITE_TONY},   // Salvatore's Called a Meeting
-        {35, RADAR_SPRITE_SAL},    // Chaperone
-        {22, RADAR_SPRITE_LUIGI},  // Pump-Action Pimp
-        {23, RADAR_SPRITE_LUIGI},  // The Fuzz Ball
-        {33, RADAR_SPRITE_TONY},   // Triads and Tribulations
-        {36, RADAR_SPRITE_SAL},    // Cutting the Grass
-        {34, RADAR_SPRITE_TONY},   // Blow Fish
-        {37, RADAR_SPRITE_SAL},    // Bomb Da Base: Act I
-        {38, RADAR_SPRITE_EIGHT},  // Bomb Da Base: Act II
-        {39, RADAR_SPRITE_SAL},    // Last Requests
-        {44, RADAR_SPRITE_ASUKA},  // Sayonara Salvatore
-        {45, RADAR_SPRITE_ASUKA},  // Under Surveillance
-        {46, RADAR_SPRITE_ASUKA},  // Paparazzi Purge
-        {47, RADAR_SPRITE_ASUKA},  // Payday for Ray
-        {54, RADAR_SPRITE_RAY},    // Silence the Sneak
-        {48, RADAR_SPRITE_ASUKA},  // Two-Faced Tanner
-        {49, RADAR_SPRITE_KENJI},  // Kanbu Bust-out
-        {50, RADAR_SPRITE_KENJI},  // Grand Theft Auto
-        {51, RADAR_SPRITE_KENJI},  // Deal Steal
-        {52, RADAR_SPRITE_KENJI},  // Shima
-        {53, RADAR_SPRITE_KENJI},  // Smack Down
-        {55, RADAR_SPRITE_RAY},    // Arms Shortage
-        {56, RADAR_SPRITE_RAY},    // Evidence Dash
-        {57, RADAR_SPRITE_RAY},    // Gone Fishing
-        {58, RADAR_SPRITE_RAY},    // Plaster Blaster
-        {60, RADAR_SPRITE_DON},    // Liberator
-        {61, RADAR_SPRITE_DON},    // Waka-Gashira Wipeout!
-        {62, RADAR_SPRITE_DON},    // A Drop in the Ocean
-        {59, RADAR_SPRITE_RAY},    // Marked Man
-        {67, RADAR_SPRITE_DON},    // Grand Theft Aero
-        {68, RADAR_SPRITE_DON},    // Escort Service
-        {69, RADAR_SPRITE_DON},    // Decoy
-        {70, RADAR_SPRITE_DON},    // Love's Disappearance
-        {71, RADAR_SPRITE_ASUKA},  // Bait
-        {72, RADAR_SPRITE_ASUKA},  // Espresso-2-Go!
-        {73, RADAR_SPRITE_ASUKA},  // S.A.M.
-        {79, RADAR_SPRITE_CAT},    // The Exchange
-        {15, RADAR_SPRITE_NONE},   // The Crook
-        {16, RADAR_SPRITE_NONE},   // The Thieves
-        {17, RADAR_SPRITE_NONE},   // The Wife
-        {18, RADAR_SPRITE_NONE},   // Her Lover
-        {40, RADAR_SPRITE_EL},     // Turismo
-        {41, RADAR_SPRITE_EL},     // I Scream, You Scream
-        {42, RADAR_SPRITE_EL},     // Trial By Fire
-        {43, RADAR_SPRITE_EL},     // Big'N'Veiny
-        {63, RADAR_SPRITE_LIZ},    // Bling-Bling Scramble
-        {64, RADAR_SPRITE_LIZ},    // Uzi Rider
-        {65, RADAR_SPRITE_LIZ},    // Gangcar Round-Up
-        {66, RADAR_SPRITE_LIZ},    // Kingdom Come
-        {74, RADAR_SPRITE_ICE},    // Uzi Money
-        {75, RADAR_SPRITE_ICE},    // Toyminator
-        {76, RADAR_SPRITE_ICE},    // Rigged To Blow
-        {77, RADAR_SPRITE_ICE},    // Bullion Run
-        {78, RADAR_SPRITE_ICE},    // Rumble
+        {20, RADAR_SPRITE_LUIGI, kPortland},   // Don't Spank Ma Bitch Up
+        {21, RADAR_SPRITE_LUIGI, kPortland},   // Drive Misty For Me
+        {24, RADAR_SPRITE_JOEY, kPortland},    // Mike Lips Last Lunch
+        {25, RADAR_SPRITE_JOEY, kPortland},    // Farewell 'Chunky' Lee Chong
+        {26, RADAR_SPRITE_JOEY, kPortland},    // Van Heist
+        {27, RADAR_SPRITE_JOEY, kPortland},    // Cipriani's Chauffeur
+        {28, RADAR_SPRITE_JOEY, kPortland},    // Dead Skunk in the Trunk
+        {29, RADAR_SPRITE_JOEY, kPortland},    // The Getaway
+        {30, RADAR_SPRITE_TONY, kPortland},    // Taking Out the Laundry
+        {31, RADAR_SPRITE_TONY, kPortland},    // The Pick-Up
+        {32, RADAR_SPRITE_TONY, kPortland},    // Salvatore's Called a Meeting
+        {35, RADAR_SPRITE_SAL, kPortland},     // Chaperone
+        {22, RADAR_SPRITE_LUIGI, kPortland},   // Pump-Action Pimp
+        {23, RADAR_SPRITE_LUIGI, kPortland},   // The Fuzz Ball
+        {33, RADAR_SPRITE_TONY, kPortland},    // Triads and Tribulations
+        {36, RADAR_SPRITE_SAL, kPortland},     // Cutting the Grass
+        {34, RADAR_SPRITE_TONY, kPortland},    // Blow Fish
+        {37, RADAR_SPRITE_SAL, kPortland},     // Bomb Da Base: Act I
+        {38, RADAR_SPRITE_EIGHT, kPortland},   // Bomb Da Base: Act II
+        {39, RADAR_SPRITE_SAL, kPortland},     // Last Requests
+        {44, RADAR_SPRITE_ASUKA, kStaunton},   // Sayonara Salvatore
+        {45, RADAR_SPRITE_ASUKA, kStaunton},   // Under Surveillance
+        {46, RADAR_SPRITE_ASUKA, kStaunton},   // Paparazzi Purge
+        {47, RADAR_SPRITE_ASUKA, kStaunton},   // Payday for Ray
+        {54, RADAR_SPRITE_RAY, kStaunton},     // Silence the Sneak
+        {48, RADAR_SPRITE_ASUKA, kStaunton},   // Two-Faced Tanner
+        {49, RADAR_SPRITE_KENJI, kStaunton},   // Kanbu Bust-out
+        {50, RADAR_SPRITE_KENJI, kStaunton},   // Grand Theft Auto
+        {51, RADAR_SPRITE_KENJI, kStaunton},   // Deal Steal
+        {52, RADAR_SPRITE_KENJI, kStaunton},   // Shima
+        {53, RADAR_SPRITE_KENJI, kStaunton},   // Smack Down
+        {55, RADAR_SPRITE_RAY, kStaunton},     // Arms Shortage
+        {56, RADAR_SPRITE_RAY, kStaunton},     // Evidence Dash
+        {57, RADAR_SPRITE_RAY, kStaunton},     // Gone Fishing
+        {58, RADAR_SPRITE_RAY, kStaunton},     // Plaster Blaster
+        {60, RADAR_SPRITE_DON, kStaunton},     // Liberator
+        {61, RADAR_SPRITE_DON, kStaunton},     // Waka-Gashira Wipeout!
+        {62, RADAR_SPRITE_DON, kStaunton},     // A Drop in the Ocean
+        {59, RADAR_SPRITE_RAY, kShoreside},    // Marked Man
+        {67, RADAR_SPRITE_DON, kShoreside},    // Grand Theft Aero
+        {68, RADAR_SPRITE_DON, kShoreside},    // Escort Service
+        {69, RADAR_SPRITE_DON, kShoreside},    // Decoy
+        {70, RADAR_SPRITE_DON, kStaunton},     // Love's Disappearance
+        {71, RADAR_SPRITE_ASUKA, kShoreside},  // Bait
+        {72, RADAR_SPRITE_ASUKA, kShoreside},  // Espresso-2-Go!
+        {73, RADAR_SPRITE_ASUKA, kShoreside},  // S.A.M.
+        {79, RADAR_SPRITE_CAT, kShoreside},    // The Exchange
+        {15, RADAR_SPRITE_NONE, kPortland},    // The Crook
+        {16, RADAR_SPRITE_NONE, kPortland},    // The Thieves
+        {17, RADAR_SPRITE_NONE, kPortland},    // The Wife
+        {18, RADAR_SPRITE_NONE, kPortland},    // Her Lover
+        {40, RADAR_SPRITE_EL, kPortland},      // Turismo
+        {41, RADAR_SPRITE_EL, kPortland},      // I Scream, You Scream
+        {42, RADAR_SPRITE_EL, kPortland},      // Trial By Fire
+        {43, RADAR_SPRITE_EL, kPortland},      // Big'N'Veiny
+        {63, RADAR_SPRITE_LIZ, kStaunton},     // Bling-Bling Scramble
+        {64, RADAR_SPRITE_LIZ, kStaunton},     // Uzi Rider
+        {65, RADAR_SPRITE_LIZ, kStaunton},     // Gangcar Round-Up
+        {66, RADAR_SPRITE_LIZ, kStaunton},     // Kingdom Come
+        {74, RADAR_SPRITE_ICE, kShoreside},    // Uzi Money
+        {75, RADAR_SPRITE_ICE, kShoreside},    // Toyminator
+        {76, RADAR_SPRITE_ICE, kShoreside},    // Rigged To Blow
+        {77, RADAR_SPRITE_ICE, kShoreside},    // Bullion Run
+        {78, RADAR_SPRITE_ICE, kShoreside},    // Rumble
     };
 
     // The mission of the table with this number; nullptr if it is not in it.
@@ -224,6 +229,11 @@ namespace {
         CRunningScript* script;
     };
 
+    // True when the mission can be played: unlocked, and its island open; on a closed island its trigger sleeps and its contact shows no blip, as the player cannot get there yet.
+    bool Available(const Mission& mission) {
+        return mission.unlocked && Islands::IsOpen(mission.island);
+    }
+
     // Notes which triggers run and keeps all asleep but one per marker, the first script of the earliest unlocked mission there: two triggers seeing the player on one marker both launch their mission, the second over the first's code.
     void FollowTriggers() {
         std::vector<TriggerScript> triggers;
@@ -238,8 +248,8 @@ namespace {
         for (std::size_t i = 0; i < triggers.size(); ++i) {
             Mission& mission = *triggers[i].mission;
             mission.running = true;
-            bool leads = mission.unlocked;
-            for (std::size_t j = 0; j < i && leads; ++j) leads = !(triggers[j].mission->unlocked && SameMarker(*triggers[j].mission, mission));
+            bool leads = Available(mission);
+            for (std::size_t j = 0; j < i && leads; ++j) leads = !(Available(*triggers[j].mission) && SameMarker(*triggers[j].mission, mission));
             mission.leads = mission.leads || leads;
             if (!leads || undressed) triggers[i].script->m_nWakeTime = CTimer::m_snTimeInMilliseconds + kTriggerSleep;
         }
@@ -253,7 +263,7 @@ namespace {
     // Any order: an unlocked mission whose trigger does not run gets it started, once a game, as the mission whose pass starts it in the story may not be passed yet; a passed one is left alone, its trigger would only end again.
     void StartMissingTriggers() {
         for (Mission& mission : g_missions) {
-            if (!mission.unlocked || mission.running || mission.started || !mission.trigger.end || IsPassed(mission)) continue;
+            if (!Available(mission) || mission.running || mission.started || !mission.trigger.end || IsPassed(mission)) continue;
             mission.started = true;
             MainScript::StartScript(static_cast<unsigned int>(mission.trigger.start));
             Log::Write("Markers: started the trigger of mission " + Name(mission) + " at " + std::to_string(mission.trigger.start));
@@ -277,7 +287,7 @@ namespace {
                 mission.blip = 0;
                 Log::Write("Markers: removed the blip of mission " + Name(mission));
             }
-            if (mission.blip || !mission.unlocked || !mission.running || mission.sprite == RADAR_SPRITE_NONE || HasContactBlipAt(mission.trigger.marker)) continue;
+            if (mission.blip || !Available(mission) || !mission.running || mission.sprite == RADAR_SPRITE_NONE || HasContactBlipAt(mission.trigger.marker)) continue;
             // What ADD_SPRITE_BLIP_FOR_CONTACT_POINT does: a contact blip at the place, then its sprite.
             mission.blip = CRadar::SetCoordBlip(BLIP_CONTACTPOINT, mission.trigger.marker, 2, BLIP_DISPLAY_BOTH);
             CRadar::SetBlipSprite(mission.blip, mission.sprite);
@@ -285,10 +295,10 @@ namespace {
         }
     }
 
-    // True when an unlocked mission's trigger waits on a marker at this place.
+    // True when an available mission's trigger waits on a marker at this place.
     bool MissionWaitsAt(const CVector& place) {
         for (const Mission& mission : g_missions) {
-            if (mission.unlocked && mission.running && (mission.trigger.marker - place).Magnitude2D() < kSamePlace) return true;
+            if (Available(mission) && mission.running && (mission.trigger.marker - place).Magnitude2D() < kSamePlace) return true;
         }
         return false;
     }
@@ -348,7 +358,21 @@ void Markers::Unlock(unsigned char number) {
     Log::Write("Markers: unlocked mission " + Name(*mission));
 }
 
+Islands::Island Markers::IslandOf(unsigned char number) {
+    const Mission* mission = Find(number);
+    return mission ? mission->island : kPortland;
+}
+
 bool Markers::IsPlayable(unsigned char number) {
     const Mission* mission = Find(number);
     return !mission || (mission->unlocked && mission->leads);
+}
+
+const char* Markers::StateOf(unsigned char number) {
+    const Mission* mission = Find(number);
+    if (!mission) return "playable";
+    if (!mission->unlocked) return "locked";
+    if (!Islands::IsOpen(mission->island)) return "island closed";
+    if (!mission->running) return "no trigger";
+    return mission->leads ? "playable" : "another mission leads its marker";
 }

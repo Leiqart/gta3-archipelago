@@ -4,19 +4,18 @@
 #include <mutex>
 
 namespace {
-    // Where the log goes, set once by Init.
-    std::string g_path;
+    // The log file, open from Init on rather than once per line; each line is flushed at once, so a crash loses none.
+    std::ofstream g_file;
     // Several threads write to the log; this lock makes them take turns so lines never mix.
     std::mutex g_lock;
 }
 
 void Log::Init(const std::string& path) {
-    g_path = path;
-    std::remove(g_path.c_str());
+    std::remove(path.c_str());
+    g_file.open(path, std::ios::out | std::ios::trunc);
 }
 
 void Log::Write(const std::string& text) {
     std::lock_guard<std::mutex> turn(g_lock);
-    std::ofstream log(g_path, std::ios::app);
-    log << text << "\n";
+    g_file << text << std::endl;
 }

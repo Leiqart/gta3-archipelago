@@ -13,6 +13,8 @@ namespace ClientLink {
     // Hands every line from the client starting with this command ("item", "option", "kill") to this handler, on the game thread; call it from a module's Install.
     // Lines wait for a game to run, unless beforeGame is set: those also reach their handler at the main menu, before any game is loaded.
     void On(const std::string& command, std::function<void(const std::string& line)> handler, bool beforeGame = false);
+    // Calls this function on the game thread each time the room connects while a game runs, or on a game's first frame if it connected at the menu; call it from a module's Install.
+    void OnRoomConnected(std::function<void()> callback);
     // Hooks the game's frame and the menu's, where the handlers run; call it once, from DllMain.
     void Install();
 }

@@ -39,7 +39,7 @@ namespace {
         if (KeyCheck::CheckJustDown(VK_F5) && !Actions::GoToMissionBlip()) Actions::Say(L"Cheat: no mission blip");
         if (KeyCheck::CheckJustDown(VK_F6) && Actions::KillMarkedCharacters() == 0) Actions::Say(L"Cheat: no character blip");
         // F3 and not F10, which unlocks the test missions' markers (Markers.cpp).
-        if (KeyCheck::CheckJustDown(VK_F3) && !Missions::ForceMissionFail()) Actions::Say(L"Cheat: no mission to fail");
+        if (KeyCheck::CheckJustDown(VK_F3) && !Actions::ForceMissionFail()) Actions::Say(L"Cheat: no mission to fail");
         if (KeyCheck::CheckJustDown(VK_F7)) {
             if (FindPlayerVehicle()) Actions::Say(L"Cheat: already in a car");
             else Actions::GiveCar();

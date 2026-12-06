@@ -2,7 +2,7 @@
 #include <functional>
 #include <string>
 
-// The game's missions seen from outside: events when one starts, runs, passes or fails, and a way to fail it; everything runs on the game thread.
+// The game's missions seen from outside: events when one starts, runs, passes or fails; everything runs on the game thread.
 namespace Missions {
     // Hooks the game loop so that the events fire; call it once, from DllMain, before the game starts.
     void Install();
@@ -18,8 +18,8 @@ namespace Missions {
 
     // The SCRIPT_NAME of the mission running now, empty between missions.
     const std::string& Running();
-    // Fails the running mission the way dying does, so it runs its own failure and cleanup; false when it cannot now (cutscene, no player control): try again later.
-    bool ForceMissionFail();
-    // Skips a mission at its launch (call it from OnMissionStart): its own mission_passed routine runs, none of its setup; false at any other time.
-    bool ForceMissionPass();
+    // The running mission's number in main.scm, as LOAD_AND_LAUNCH_MISSION_INTERNAL numbers it; -1 between missions.
+    int RunningNumber();
+    // True between missions: no mission runs, and main.scm's OnAMissionFlag is clear (no side job either).
+    bool Between();
 }

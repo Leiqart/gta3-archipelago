@@ -154,7 +154,7 @@ namespace {
         const Sheets::Sheet* sheet = SkippedSheet(name);
         if (!sheet) return;
         const std::string why = Settings::Passes(name) ? " as pass= lists it" : " to start at " + Settings::StartAt();
-        if (!Missions::ForceMissionPass()) {
+        if (!Actions::ForceMissionPass()) {
             Stuck("could not skip " + name + why);
             return;
         }

@@ -30,11 +30,6 @@ namespace {
         Command(COMMAND_LOCATE_STOPPED_PLAYER_ANY_MEANS_3D, kPlayer),
     };
 
-    // What START_NEW_SCRIPT runs, CTheScripts::StartNewScript at 0x439000 in gta3.exe 1.0 (plugin-sdk does not declare it): starts a script at this position of ScriptSpace.
-    CRunningScript* StartNewScript(unsigned int ip) {
-        return plugin::CallAndReturn<CRunningScript*, 0x439000, unsigned int>(ip);
-    }
-
     // How long a trigger is put to sleep at a time; pushed back every frame, it never wakes until let go.
     constexpr unsigned int kTriggerSleep = 1000;
     // How close, in metres, two markers, or a contact blip and a marker, must be to be the same place.
@@ -168,13 +163,6 @@ namespace {
         return starts;
     }
 
-    // Reads the coordinate argument at this position of main.scm into value; false when another type of argument is there.
-    bool ReadCoordinate(const std::string& scm, std::size_t at, float& value) {
-        if (at + 3 > scm.size() || scm[at] != MainScript::kCoordinate) return false;
-        value = *reinterpret_cast<const short*>(scm.data() + at + 1) / 16.0f;
-        return true;
-    }
-
     // The place of a trigger's marker: the x, y and z of its first LOCATE of the player, between start and end; all zero when there is none.
     CVector FindMarker(const std::string& scm, std::size_t start, std::size_t end) {
         std::size_t first = std::string::npos;
@@ -183,7 +171,7 @@ namespace {
         // All four LOCATE patterns have the same size; each coordinate after them takes 3 bytes.
         const std::size_t at = first + kLocates[0].size();
         CVector marker;
-        if (!ReadCoordinate(scm, at, marker.x) || !ReadCoordinate(scm, at + 3, marker.y) || !ReadCoordinate(scm, at + 6, marker.z)) return {};
+        if (!MainScript::ReadPlace(scm, at, marker)) return {};
         return marker;
     }
 
@@ -259,10 +247,7 @@ namespace {
 
     // True when this game has passed the mission: the text key of its trigger's title is the key its pass registers, which Checks keeps (a loaded save's included).
     bool IsPassed(const Mission& mission) {
-        if (!mission.trigger.titleAt) return false;
-        const std::string key = MainScript::Bytes().c_str() + mission.trigger.titleAt;
-        const std::vector<std::string>& passed = Checks::Passed();
-        return std::find(passed.begin(), passed.end(), key) != passed.end();
+        return mission.trigger.titleAt && Checks::IsPassed(MainScript::Bytes().c_str() + mission.trigger.titleAt);
     }
 
     // Any order: an unlocked mission whose trigger does not run gets it started, once a game, as the mission whose pass starts it in the story may not be passed yet; a passed one is left alone, its trigger would only end again.
@@ -270,7 +255,7 @@ namespace {
         for (Mission& mission : g_missions) {
             if (!mission.unlocked || mission.running || mission.started || !mission.trigger.end || IsPassed(mission)) continue;
             mission.started = true;
-            StartNewScript(static_cast<unsigned int>(mission.trigger.start));
+            MainScript::StartScript(static_cast<unsigned int>(mission.trigger.start));
             Log::Write("Markers: started the trigger of mission " + Name(mission) + " at " + std::to_string(mission.trigger.start));
         }
     }

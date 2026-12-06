@@ -1,8 +1,6 @@
-#include <cstring>
 #include <initializer_list>
 #include <string>
 #include "plugin.h"
-#include "CTheScripts.h"
 #include "Log.h"
 #include "MainScript.h"
 #include "Options.h"
@@ -23,23 +21,14 @@ namespace {
 
     // Turns the jump after each pause test into a plain GOTO, in the game's copy of main.scm: the pause is always skipped; CTheScripts::Init loads main.scm again for every game, and a save only keeps the variables.
     void ReleasePause() {
-        const std::string& scm = MainScript::Bytes();
-        int released = 0;
-        for (std::size_t at = scm.find(kPauseTest); at != std::string::npos && at < MainScript::MainSize(); at = scm.find(kPauseTest, at + 1)) {
-            unsigned char* code = CTheScripts::ScriptSpace + at;
-            if (std::memcmp(code, kPauseTest.data(), kPauseTest.size()) != 0) continue;
-            // The jump's opcode is the pattern's last 2 bytes before the argument's type byte; GOTO takes the same argument.
-            unsigned char* jump = code + kPauseTest.size() - 3;
-            jump[0] = COMMAND_GOTO & 0xFF;
-            jump[1] = COMMAND_GOTO >> 8;
-            ++released;
-        }
+        // The jump's opcode is the pattern's last 2 bytes before the argument's type byte; GOTO takes the same argument.
+        const int released = MainScript::PatchMain(kPauseTest, kPauseTest.size() - 3, Command(COMMAND_GOTO));
         Log::Write("Story: released the pause between Salvatore's Called a Meeting and Chaperone in " + std::to_string(released) + " triggers");
     }
 
     // Salvatore's triggers only start while his lock is 0; Cutting the Grass and Bomb Da Base: Act I set it, Blow Fish and Bomb Da Base: Act II clear it, so in another order it may never clear: it is kept at 0.
     void KeepSalvatoreFree() {
-        int& lock = *reinterpret_cast<int*>(CTheScripts::ScriptSpace + kSalvatoreLock);
+        int& lock = MainScript::Variable(kSalvatoreLock);
         if (!lock) return;
         lock = 0;
         Log::Write("Story: cleared Salvatore's lock (g1088), set by Cutting the Grass or Bomb Da Base: Act I");
@@ -52,7 +41,7 @@ namespace {
     // need_money off: both are paid already, so neither mission asks for its money nor takes it; main.scm clears the flags at a new game's start, so they are set again on every frame.
     void WaiveFees() {
         if (Options::NeedMoney()) return;
-        for (const unsigned short paid : {kEightBallPaid, kCatalinaPaid}) *reinterpret_cast<int*>(CTheScripts::ScriptSpace + paid) = 1;
+        for (const unsigned short paid : {kEightBallPaid, kCatalinaPaid}) MainScript::Variable(paid) = 1;
     }
 
     // Runs once per frame, after the scripts.

@@ -8,6 +8,7 @@
 #include <vector>
 #include "plugin.h"
 #include "CCutsceneMgr.h"
+#include "CMenuManager.h"
 #include "CPad.h"
 #include "CPickup.h"
 #include "CPlayerInfo.h"
@@ -52,11 +53,6 @@ namespace {
     std::vector<int> g_pendingGifts;
 
     CPlayerInfo& Info() { return CWorld::Players[CWorld::PlayerInFocus]; }
-
-    // True when the player is in the game and free: alive, not arrested, no cutscene, not held by a script. The state is only read then.
-    bool Free() {
-        return FindPlayerPed() && Info().m_nPlayerState == PLAYERSTATE_PLAYING && !CCutsceneMgr::ms_running && !CPad::GetPad(0)->DisablePlayerControls;
-    }
 
     std::string Describe(const State& state) {
         std::string text;
@@ -169,7 +165,7 @@ namespace {
     // Not while a weapon received waits to be given: the count already holds its item, and the state would not.
     void ReportOnRuntime() {
         // The state is read only while the player is free: dead, arrested or in a cutscene, it is passing through.
-        if (!g_savedStateGiven || !g_pendingGifts.empty() || !Free()) return;
+        if (!g_savedStateGiven || !g_pendingGifts.empty() || !Player::IsFree()) return;
         if (!ClientLink::IsConnected()) {
             g_reported.reset();
             return;
@@ -188,7 +184,7 @@ namespace {
 
     // Puts the weapons received as items in the player's hands, once the saved state is given and while he is free, each with the ammo the game's shops give with it.
     void GivePendingGifts() {
-        if (g_pendingGifts.empty() || !g_savedStateGiven || !Free()) return;
+        if (g_pendingGifts.empty() || !g_savedStateGiven || !Player::IsFree()) return;
         std::vector<std::pair<int, int>> weapons;
         std::string given;
         for (const int weapon : g_pendingGifts) {
@@ -217,6 +213,10 @@ bool Player::GiveWeapon(int weapon) {
 
 bool Player::HasPendingGifts() {
     return !g_pendingGifts.empty();
+}
+
+bool Player::IsFree() {
+    return FindPlayerPed() && Info().m_nPlayerState == PLAYERSTATE_PLAYING && !CCutsceneMgr::ms_running && !FrontEndMenuManager.m_bMenuActive && !CPad::GetPad(0)->DisablePlayerControls;
 }
 
 void Player::Install() {

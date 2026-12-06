@@ -74,4 +74,8 @@ namespace Actions {
     int ScriptGlobal(int offset);
     // Writes a global variable of the game's main script, like a mission's countdown.
     void SetScriptGlobal(int offset, int value);
+    // Fails the running mission the way dying does, so it runs its own failure and cleanup; false when it cannot now (cutscene, no player control): try again later.
+    bool ForceMissionFail();
+    // Skips a mission at its launch (call it from Missions' OnMissionStart): its own mission_passed routine runs, none of its setup; false at any other time.
+    bool ForceMissionPass();
 }

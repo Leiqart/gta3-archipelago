@@ -29,6 +29,9 @@ namespace {
     std::map<std::string, std::function<void(const std::string&)>> g_handlers;
     // The commands whose lines also reach their handler at the main menu, before any game is loaded; the others wait for a game.
     std::set<std::string> g_beforeGame;
+    // The modules' functions to call when the room connects, on the game thread, and whether it was connected on the last game frame.
+    std::vector<std::function<void()>> g_onRoomConnected;
+    bool g_roomWasConnected = false;
 
     // Records the room state, and logs it only when it changes.
     void SetConnected(bool connected) {
@@ -131,6 +134,17 @@ namespace {
     }
 }
 
+namespace {
+    // Each game frame, after the lines: calls the OnRoomConnected functions on the frame the room is found connected again.
+    void FollowRoom() {
+        const bool connected = g_connected;
+        if (connected && !g_roomWasConnected) {
+            for (auto& callback : g_onRoomConnected) callback();
+        }
+        g_roomWasConnected = connected;
+    }
+}
+
 void ClientLink::Start() {
     CreateThread(nullptr, 0, NetworkThread, nullptr, 0, nullptr);
 }
@@ -151,9 +165,16 @@ void ClientLink::On(const std::string& command, std::function<void(const std::st
     if (beforeGame) g_beforeGame.insert(command);
 }
 
+void ClientLink::OnRoomConnected(std::function<void()> callback) {
+    g_onRoomConnected.push_back(std::move(callback));
+}
+
 void ClientLink::Install() {
     // Once per frame of the game, on the game thread: every line received; the game's frame does not run at the main menu.
-    plugin::Events::gameProcessEvent += [] { Dispatch(true); };
+    plugin::Events::gameProcessEvent += [] {
+        Dispatch(true);
+        FollowRoom();
+    };
     // Each frame of the main menu, before any game is loaded: the lines a module needs there, like the room's save folder.
     plugin::Events::menuDrawingEvent += [] {
         if (FrontEndMenuManager.m_bGameNotLoaded) Dispatch(false);

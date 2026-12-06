@@ -7,15 +7,10 @@
 #include "MinHook.h"
 #include "plugin.h"
 #include "C_PcSave.h"
-#include "CCutsceneMgr.h"
 #include "CFileMgr.h"
 #include "CMenuManager.h"
-#include "CPad.h"
-#include "CPlayerInfo.h"
 #include "CPlayerPed.h"
-#include "CTheScripts.h"
 #include "CTimer.h"
-#include "CWorld.h"
 #include "GenericGameStorage.h"
 #include "common.h"
 #include "Checks.h"
@@ -173,10 +168,7 @@ namespace {
 
     // True when the player is free, on foot and between missions, as a safehouse save needs: the game saves no player sitting in a car, nor a mission's script.
     bool CanSave() {
-        const CPlayerPed* ped = FindPlayerPed();
-        return ped && !ped->m_bInVehicle && CWorld::Players[CWorld::PlayerInFocus].m_nPlayerState == PLAYERSTATE_PLAYING && !CCutsceneMgr::ms_running &&
-               !CPad::GetPad(0)->DisablePlayerControls && !FrontEndMenuManager.m_bMenuActive && Missions::Running().empty() &&
-               *reinterpret_cast<int*>(CTheScripts::ScriptSpace + CTheScripts::OnAMissionFlag) == 0 && !Player::HasPendingGifts();
+        return Player::IsFree() && !FindPlayerPed()->m_bInVehicle && Missions::Between() && !Player::HasPendingGifts();
     }
 
     // Saves the game a mission was passed in, once the player can be saved.

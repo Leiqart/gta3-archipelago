@@ -1,7 +1,7 @@
 """Plays a test run in the real game with nothing to start by hand: generates a room from apworld/players, hosts it on port 38300, opens GTA3 Client and a dev build of GTA III,
 waits for the run to end, then stops everything and sums up the game's log.
 
-Usage: python apworld/tools/autotest.py [--shop | --player | --save | --markers]
+Usage: python apworld/tools/autotest.py [--shop | --player | --save | --markers | --islands]
   (default)  the dev build's autopilot plays the test missions with the settings of GTA3Archipelago-dev.ini, until it has passed all it can or is stuck.
   --shop     the shop check (shop_test=1, nobody plays): the player walks onto the Uzi of Portland's Ammu-Nation without its license, the room sends it, then again with it.
   --player   two sessions, nobody plays: the room sends $10000 and a Shotgun in the first, then the client's save file gets a health, an armour and an Uzi, and the room two $10000 while
@@ -11,7 +11,9 @@ Usage: python apworld/tools/autotest.py [--shop | --player | --save | --markers]
              the next ones load the room's save (Continue Archipelago) and must go on from it, without passing a mission again nor applying a consumable item twice.
   --markers  a free mode room whose console sends Last Requests' and Espresso-2-Go!'s unlocks; the autopilot plays Give Me Liberty and forces Last Requests to pass, whose passed
              routine puts Asuka's blip on her condo: it must stay hidden until one of her missions there is unlocked (the 19 Portland missions Last Requests closes may bring one),
-             then show, while Espresso-2-Go!'s blip, at her other place, shows all along.
+             then show, while Espresso-2-Go!, at her other place on Shoreside Vale, still closed in this room, gets no blip.
+  --islands  an island_unlocks items room, in two sessions: Last Requests' forced pass must leave Staunton Island closed, then each Progressive Island the console sends opens
+             the next island without ending a Portland trigger; Drive Misty For Me's pass then saves, and the second session, loading that save, must find both islands open.
 The game is the one mod/build.cmd installs into (GTA3_GAME, else dist/live-game-test/game), with a dev build (mod/build.cmd dev); Archipelago is ARCHIPELAGO_DIR, else C:/ProgramData/Archipelago.
 GTA3 Client must be closed first: the mod reaches the client on port 2727. The run takes the screen; do not touch the game until it ends.
 The dev settings file is changed for the run (run_in_background=1, or the check's settings) and put back afterwards. A copy of it waits next to it meanwhile:
@@ -36,7 +38,7 @@ LOG = GAME / "scripts" / "GTA3Archipelago.log"
 # Not host.cmd's 38281, so a room it hosts can stay open.
 PORT = "38300"
 # The longest a run may take: a whole run of the autopilot, and each check, which ends once its rounds are done.
-LONGEST = {"run": 3 * 3600, "shop": 10 * 60, "player": 15 * 60, "save": 45 * 60, "markers": 20 * 60}
+LONGEST = {"run": 3 * 3600, "shop": 10 * 60, "player": 15 * 60, "save": 45 * 60, "markers": 20 * 60, "islands": 40 * 60}
 # The checks' settings: nobody plays, and the game goes on without the focus.
 CHECK_SETTINGS = "play=0\nrun_in_background=1\nmute=1\nquit_on_stuck=0\nquit_when_done=0\n"
 # The save check's settings: the autopilot plays from the first mission and quits after 2 saves, or when it is stuck (exit code 3).
@@ -56,13 +58,35 @@ Grand Theft Auto III:
     - Give Me Liberty
     - Last Requests
 """
-# The unlocks the markers check's console sends: Last Requests, whose pass opens Staunton Island and puts Asuka's blip on her condo, and Espresso-2-Go!, which waits at her other place.
+# The unlocks the markers check's console sends: Last Requests, whose pass opens Staunton Island and puts Asuka's blip on her condo, and Espresso-2-Go!, which waits at her other place, on Shoreside Vale, still closed in this room.
 MARKERS_SENT = ("Last Requests Unlock", "Espresso-2-Go! Unlock")
 # Asuka's blip on her condo, as the mod logs it when it shows or hides it (sprite 1 is Asuka's).
 CONDO_BLIP = "the contact blip of sprite 1 at 523, -643"
 # The unlocks of her missions on her condo: Last Requests closes 19 Portland missions, whose checks the client sends, and the items there may hold one of these.
 CONDO_UNLOCKS = ("Sayonara Salvatore Unlock", "Under Surveillance Unlock", "Paparazzi Purge Unlock", "Payday for Ray Unlock", "Two-Faced Tanner Unlock")
 SHOP_RESULTS = ("the Uzi was bought", "no Uzi bought")
+# The islands check's settings: the autopilot plays Give Me Liberty, forces Last Requests and Drive Misty For Me to pass at their launch, and leaves the witnesses and the side missions alone.
+ISLANDS_SETTINGS = ("play=1\nrun_in_background=1\nmute=1\nquit_on_stuck=1\nquit_when_done=0\nskip_jobs=1\npass=frank4,luigi3\n"
+                    "skip=joey1,asuka1,rc1,rc2,rc3,rc4,t4x4_1,t4x4_2,t4x4_3,mayhem\n")
+# The islands check's slot, in its own players folder: the Progressive Island items open the islands, and the three missions it passes hold filler only.
+ISLANDS_PLAYERS = REPO / "apworld" / "output" / "autotest-islands-players"
+ISLANDS_YAML = """name: {slot}
+game: Grand Theft Auto III
+Grand Theft Auto III:
+  mission_order: free
+  island_unlocks: items
+  need_money: false
+  death_link: false
+  exclude_locations:
+    - Give Me Liberty
+    - Last Requests
+    - Drive Misty For Me
+"""
+# The unlocks sent before the game starts: Last Requests, Mike Lips Last Lunch (mission 24, a Portland trigger the opening must not end) and Sayonara Salvatore (on Staunton Island, at Asuka's condo).
+ISLANDS_SENT = ("Last Requests Unlock", "Mike Lips Last Lunch Unlock", "Sayonara Salvatore Unlock")
+ISLAND_ITEM = "Progressive Island"
+# The unlock sent once both islands are open: its forced pass saves the game, which the second session loads.
+ISLANDS_LAST = "Drive Misty For Me Unlock"
 
 
 # The slot name of the GTA III player in apworld/players, which the room is generated from.
@@ -136,6 +160,12 @@ class Run:
     def end(*processes: subprocess.Popen) -> None:
         for process in processes:
             subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True)
+        # taskkill returns before Windows frees what they held, like the game's open log file: wait for each one to be gone.
+        for process in processes:
+            try:
+                process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                print(f"Process {process.pid} still runs 30 s after taskkill")
 
     def stop(self) -> None:
         self.end(*reversed(self.processes))
@@ -315,7 +345,7 @@ def markers_check(run: Run, deadline: float) -> int | None:
     return gta.poll()
 
 
-# The markers check's verdict, read in the game's log: Asuka's condo blip hidden from Last Requests' pass until one of her missions there is unlocked, then shown, and Espresso-2-Go!'s kept; returns the exit code.
+# The markers check's verdict, read in the game's log: Asuka's condo blip hidden from Last Requests' pass until one of her missions there is unlocked, then shown, and none for Espresso-2-Go! on closed Shoreside Vale; returns the exit code.
 def markers_verdict() -> int:
     lines = read_lines(OUT / "GTA3Archipelago.log")
     has = lambda lines, *parts: any(all(part in line for part in parts) for line in lines)
@@ -325,8 +355,8 @@ def markers_verdict() -> int:
     for item in MARKERS_SENT:
         checks.check(f"the game receives {item}", has(lines, "Received item", item))
     checks.check("Last Requests is forced to pass at its launch", has(lines[skipped:], "Mission passed: frank4"))
-    checks.check("Espresso-2-Go! gets a blip on its marker, at Asuka's other place, and keeps it",
-                 has(lines, "Markers: added a blip for mission 72") and not has(lines, "Markers: removed the blip of mission 72"))
+    checks.check("Espresso-2-Go!, on Shoreside Vale, still closed, gets no blip, and its unlock says so",
+                 not has(lines, "Markers: added a blip for mission 72") and has(lines, "Items: message shown", "Espresso-2-Go! Unlock (Shoreside Vale still closed)"))
     checks.check("Asuka's blip on her condo, put by Last Requests' pass, is hidden while none of her missions there is unlocked", has(lines[skipped:unlocked], "Markers: hides " + CONDO_BLIP))
     checks.check("it does not show before one of them is unlocked", not has(lines[skipped:unlocked], "Markers: shows " + CONDO_BLIP))
     if unlocked < len(lines):
@@ -335,6 +365,84 @@ def markers_verdict() -> int:
     for line in lines:
         if line.startswith(("Markers:", "Mission passed:", "Received item")) or "stuck" in line:
             print("  ", line)
+    return checks.sum_up()
+
+
+# The islands check: the first session passes Last Requests, gets the two Progressive Island items one at a time, then passes Drive Misty For Me; the second loads its save.
+def islands_check(run: Run, deadline: float) -> int | None:
+    for item in ISLANDS_SENT:
+        run.console(f"/send {run.slot} {item}")
+    LOG.unlink(missing_ok=True)
+    client, gta = run.open_session()
+    passed = wait_for(("Mission passed: frank4",), 0, deadline, gta)
+    after = wait_for(("Saves: saved after the mission",), passed + 1, deadline, gta) if passed >= 0 else -1
+    if after < 0:
+        print("Last Requests was never passed and saved")
+        return gta.poll()
+    time.sleep(10)
+    for island in ("Staunton Island", "Shoreside Vale"):
+        run.console(f"/send {run.slot} {ISLAND_ITEM}")
+        after = wait_for((f"Islands: {island} is open",), after + 1, deadline, gta)
+        if after < 0:
+            print(f"{island} never opened")
+            return gta.poll()
+        time.sleep(10)
+    run.console(f"/send {run.slot} {ISLANDS_LAST}")
+    passed = wait_for(("Mission passed: luigi3",), after + 1, deadline, gta)
+    if passed < 0 or wait_for(("Saves: saved after the mission",), passed + 1, deadline, gta) < 0:
+        print("Drive Misty For Me was never passed and saved")
+        return gta.poll()
+    run.end(gta, client)
+    shutil.copy2(LOG, OUT / "GTA3Archipelago-session1.log")
+    LOG.unlink(missing_ok=True)
+    client, gta = run.open_session()
+    if wait_for(("Saves: the game is the room's save, loaded",), 0, deadline, gta) < 0:
+        print("The second session never loaded the room's save")
+        return gta.poll()
+    # Time for the markers to follow the loaded game.
+    time.sleep(20)
+    code = gta.poll()
+    run.end(gta, client)
+    shutil.copy2(LOG, OUT / "GTA3Archipelago-session2.log")
+    return code
+
+
+# The islands check's verdict, read in both sessions' logs; returns the exit code for the script.
+def islands_verdict() -> int:
+    first, second = session_log(1), session_log(2)
+    has = lambda lines, *parts: any(all(part in line for part in parts) for line in lines)
+    at = lambda lines, *parts, after=0: next((index for index in range(after, len(lines)) if all(part in lines[index] for part in parts)), len(lines))
+    last_requests = at(first, "Mission passed: frank4")
+    first_item = at(first, "Received item", ISLAND_ITEM)
+    second_item = at(first, "Received item", ISLAND_ITEM, after=first_item + 1)
+    staunton = at(first, "Islands: Staunton Island is open")
+    # Markers runs before Islands on each frame: the condo blip shows on the frame the island opens, before Islands writes that it is open.
+    opening = at(first, "Islands: opening Staunton Island")
+    misty = at(first, "Received item", ISLANDS_LAST)
+    checks = Checks()
+    checks.check("the game takes island_unlocks items", has(first, "Option island_unlocks is items"))
+    checks.check("the openings are found in main.scm", has(first, "Islands: Staunton Island opens in mission") and has(first, "Islands: Shoreside Vale opens in mission"))
+    checks.check("the 21 Portland triggers are kept open, in both sessions", has(first, "patched the lock-out test of 21 triggers") and has(second, "patched the lock-out test of 21 triggers"))
+    checks.check("Sayonara Salvatore's unlock says Staunton Island is still closed", has(first, "Items: message shown", "Sayonara Salvatore Unlock (Staunton Island still closed)"))
+    checks.check("Last Requests opens no island", has(first, "Islands: frank4 does not open Staunton Island") and not has(first[:first_item], "Islands: opening"))
+    checks.check("Asuka's condo blip, put by Last Requests' pass, is hidden while Staunton Island is closed",
+                 has(first[last_requests:opening], "Markers: hides " + CONDO_BLIP) and not has(first[last_requests:opening], "Markers: shows " + CONDO_BLIP))
+    checks.check("the first Progressive Island opens Staunton Island, named in its message",
+                 has(first[first_item:second_item], "Islands: Staunton Island is open") and has(first, "Items: message shown", "Progressive Island (Staunton Island)"))
+    checks.check("Asuka's condo blip shows once Staunton Island is open", has(first[opening:], "Markers: shows " + CONDO_BLIP))
+    checks.check("Mike Lips Last Lunch's trigger, in Portland, outlives Staunton Island's opening",
+                 has(first[:staunton], "Markers: added a blip for mission 24") and not has(first[staunton:misty], "Markers: removed the blip of mission 24"))
+    checks.check("the second Progressive Island opens Shoreside Vale", has(first[second_item:], "Islands: Shoreside Vale is open") and has(first, "Progressive Island (Shoreside Vale)"))
+    checks.check("Drive Misty For Me is passed and saved after the islands opened", has(first[misty:], "Mission passed: luigi3") and has(first[misty:], "Saves: saved after the mission"))
+    checks.check("no opening fails", not has(first + second, "stayed closed") and not has(first + second, "could not find the openings"))
+    checks.check("session 2 loads the room's save", has(second, "Saves: the game is the room's save, loaded"))
+    checks.check("session 2 finds both islands open in the save: nothing to open again", has(second, "Islands: the items open the islands up to Shoreside Vale") and not has(second, "Islands: opening"))
+    checks.check("session 2 does not hide Asuka's condo blip", not has(second, "Markers: hides " + CONDO_BLIP))
+    for session, lines in ((1, first), (2, second)):
+        print(f"--- session {session}")
+        for line in lines:
+            if line.startswith(("Islands:", "Option ", "Mission passed:", "Received item", "Items: message shown", "Saves: saved", "Saves: the game")) or CONDO_BLIP in line or "mission 24" in line or "stuck" in line:
+                print("  ", line)
     return checks.sum_up()
 
 
@@ -361,9 +469,15 @@ def main() -> None:
     choice.add_argument("--player", action="store_true", help="check that the client's save file keeps the player's state from one session to the next")
     choice.add_argument("--save", action="store_true", help="check that Continue Archipelago loads the room's save and goes on from it")
     choice.add_argument("--markers", action="store_true", help="check that a contact's blip shows only where one of the unlocked missions waits")
+    choice.add_argument("--islands", action="store_true", help="check that the Progressive Island items open the islands, and that the save keeps them open")
     arguments = parser.parse_args()
-    mode = "shop" if arguments.shop else "player" if arguments.player else "save" if arguments.save else "markers" if arguments.markers else "run"
-    if port_in_use(2727):
+    mode = "shop" if arguments.shop else "player" if arguments.player else "save" if arguments.save else "markers" if arguments.markers else "islands" if arguments.islands else "run"
+    # A client the last run ended may take a few seconds to free the port.
+    for _ in range(30):
+        if not port_in_use(2727):
+            break
+        time.sleep(1)
+    else:
         raise SystemExit("Port 2727 is in use: close GTA3 Client first")
     if not (GAME / "gta3.exe").exists() or not INI.exists():
         raise SystemExit(f"No game with a dev build's settings in {GAME}: run mod/build.cmd dev")
@@ -375,6 +489,10 @@ def main() -> None:
         MARKERS_PLAYERS.mkdir(parents=True, exist_ok=True)
         (MARKERS_PLAYERS / "GTA3.yaml").write_text(MARKERS_YAML.format(slot=run.slot), encoding="utf-8")
         room = generate_room(MARKERS_PLAYERS)
+    elif mode == "islands":
+        ISLANDS_PLAYERS.mkdir(parents=True, exist_ok=True)
+        (ISLANDS_PLAYERS / "GTA3.yaml").write_text(ISLANDS_YAML.format(slot=run.slot), encoding="utf-8")
+        room = generate_room(ISLANDS_PLAYERS)
     else:
         room = generate_room()
     print("Room:", room)
@@ -389,6 +507,8 @@ def main() -> None:
             INI.write_text(SAVE_SETTINGS, encoding="ascii")
         elif mode == "markers":
             INI.write_text(MARKERS_SETTINGS, encoding="ascii")
+        elif mode == "islands":
+            INI.write_text(ISLANDS_SETTINGS, encoding="ascii")
         else:
             INI.write_text(CHECK_SETTINGS + ("shop_test=1\n" if mode == "shop" else ""), encoding="ascii")
         run.host(room)
@@ -401,6 +521,8 @@ def main() -> None:
             exit_code = save_check(run, deadline)
         elif mode == "markers":
             exit_code = markers_check(run, deadline)
+        elif mode == "islands":
+            exit_code = islands_check(run, deadline)
         else:
             _, gta = run.open_session()
             try:
@@ -422,6 +544,11 @@ def main() -> None:
     if mode == "markers":
         print(f"The game's exit code: {exit_code} (None: still running when the check ended)")
         verdict = markers_verdict()
+        print("Dev settings put back; the run's files are in", OUT)
+        return verdict
+    if mode == "islands":
+        print(f"The last game's exit code: {exit_code} (None: still running when the check ended)")
+        verdict = islands_verdict()
         print("Dev settings put back; the run's files are in", OUT)
         return verdict
     if mode == "player":

@@ -12,17 +12,19 @@ An [Archipelago](https://archipelago.gg) multiworld integration for classic **Gr
 - **Items**:
   - what unlocks each story mission: a locked mission's marker stays hidden until then;
   - a license for nine weapons (Uzi, shotgun, AK-47, M-16, sniper rifle, rocket launcher, flamethrower, Molotov cocktail, grenade): shops show the weapon out of stock until you receive it; the pistol and the body armour are sold as in the game;
+  - with `island_unlocks: items`, two **Progressive Island** items: the first opens Staunton Island, the second Shoreside Vale; they take the places of the Molotov cocktail's and the grenade's licenses;
   - $10000, the only extra item, which fills the rest of the pool.
-- **Excluded locations** (`exclude_locations`): each one takes the place of a license, from the grenade's back, and gets a $10000; that weapon is then sold as in the game. 9 at most in a room of GTA III alone.
+- **Excluded locations** (`exclude_locations`): each one takes the place of a license, from the grenade's back, and gets a $10000; that weapon is then sold as in the game. 9 at most in a room of GTA III alone, 7 with `island_unlocks: items`.
 - **Between sessions**: each room has one save of the game, which the mod writes after each mission passed (once you are on foot between missions), next to GTA3 Client's save file of the room. **Continue Archipelago** loads it, with the items received meanwhile and the checks it holds sent again; saving into the first slot of a safehouse writes that same save. Until a room has its save, **Run Archipelago** starts a new game, with the money, health, armour and weapons GTA3 Client kept.
 - **Any order**: the mod starts an unlocked mission's marker when the story has not, and lifts the story's locks that only hold for one order (Salvatore's pause between Called a Meeting and Chaperone, his lock between his missions).
-- **Islands**: Staunton Island opens with Last Requests, Shoreside Vale with A Drop in the Ocean, as in the game.
-- **Missions the story closes**: Last Requests closes the Mafia's missions left in Portland, Waka-Gashira Wipeout! Kenji's, Grand Theft Aero Two-Faced Tanner's; their checks are sent with the mission that closes them.
+- **Islands**: Staunton Island opens with Last Requests, Shoreside Vale with A Drop in the Ocean, as in the game, or with the Progressive Island items (`island_unlocks: items`). A mission whose island is still closed keeps its marker hidden, and the message of its unlock says the island is still closed.
+- **Missions the story closes**: Last Requests closes the Mafia's missions left in Portland (not with `island_unlocks: items`), Waka-Gashira Wipeout! Kenji's, Grand Theft Aero Two-Faced Tanner's; their checks are sent with the mission that closes them.
 - **Goal**: pass The Exchange, Catalina's final mission.
 
 ### Options
 
 - `mission_order`: `ordered` (default), each contact gives a progressive item and their missions come in story order; `free`, each mission has its own unlock and plays in any order.
+- `island_unlocks`: `story` (default), Last Requests opens Staunton Island and A Drop in the Ocean Shoreside Vale, as in the game; `items`, the Progressive Island items open them, Staunton Island first, as soon as you are free between missions: those two missions become missions like the others, and Portland stays open.
 - `need_money`: `false` (default), Bomb Da Base: Act II and The Exchange start without paying; `true`, they ask for $100000 and $500000, as in the game. The logic counts no money either way.
 - `death_link`: `false` (default) or `true`, Archipelago's DeathLink: when you are wasted, every DeathLink player of the room dies, and when one of them dies, you are wasted.
 - `arrest_is_death`: `true` (default) or `false`, with `death_link` on: being busted counts as a death too.
@@ -43,7 +45,7 @@ An [Archipelago](https://archipelago.gg) multiworld integration for classic **Gr
 ### Setup
 
 1. Put the `dinput8.dll` of [Ultimate-ASI-Loader.zip](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/latest/download/Ultimate-ASI-Loader.zip) next to `gta3.exe`.
-2. Put `GTA3Archipelago.asi` in a `scripts` folder next to `gta3.exe`, created if there is none.
+2. Put `GTA3Archipelago.asi` in the `scripts` folder next to `gta3.exe`, created if there is none.
 3. Double-click `gta3.apworld` to install it in Archipelago (or copy it into Archipelago's `custom_worlds` folder).
 4. Write your player settings in a YAML file, for example `GTA3.yaml`, and give it to whoever generates the room:
    ```yaml
@@ -51,6 +53,7 @@ An [Archipelago](https://archipelago.gg) multiworld integration for classic **Gr
    game: Grand Theft Auto III
    Grand Theft Auto III:
      mission_order: free
+     island_unlocks: story
      need_money: false
      death_link: false
    ```
@@ -96,7 +99,8 @@ setx PLUGIN_SDK_DIR "C:\path\to\plugin-sdk"
   - `--shop`: nobody plays; the player walks onto the Uzi of Portland's Ammu-Nation before and after the room sends its license, to check that the shop sells it only with the license.
   - `--player`: two sessions in a row; the second, with a new client and a new game, must get back the first one's money, health, armour and weapons, skip the items already applied, and apply those received in between.
   - `--save`: three sessions in a row, each quitting after 2 missions saved; the first starts with Run Archipelago, the next ones with Continue Archipelago, and must go on from the save without passing a mission again nor applying a consumable item twice.
-  - `--markers`: a free mode room that sends Last Requests' and Espresso-2-Go!'s unlocks; once Last Requests passes, Asuka's blip on her condo must stay hidden until one of her missions there is unlocked, while Espresso-2-Go!'s, at her other place, shows.
+  - `--markers`: a free mode room that sends Last Requests' and Espresso-2-Go!'s unlocks; once Last Requests passes, Asuka's blip on her condo must stay hidden until one of her missions there is unlocked, while Espresso-2-Go!, at her other place on Shoreside Vale, still closed, gets none.
+  - `--islands`: an `island_unlocks: items` room, in two sessions; Last Requests' pass must leave Staunton Island closed, each Progressive Island must open the next island without closing Portland's missions, and the second session, loading the save, must find both islands open.
 - `python apworld\tools\check_client.py` checks GTA3 Client's lines to the mod and its save file, with stubs in place of Archipelago and no game.
 - `python apworld\tools\check_generation.py` generates a room for every combination of the options (and a few with other games) and checks what each one holds, once the apworld is installed.
 
